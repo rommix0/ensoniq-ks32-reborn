@@ -20,7 +20,7 @@ Not emulated or not done: the memory card (the slot reads empty), MIDI out (the 
 
 ## The ROMs
 
-The ROMs are Ensoniq's copyrighted firmware and samples. The app needs six files in one folder:
+The ROMs are Ensoniq's copyrighted firmware and samples and are not in this repository; supply your own dumps. The app needs six files in one folder:
 
 | File                         | Size        | What it is           |
 | ---------------------------- | ----------- | -------------------- |
@@ -49,7 +49,7 @@ cmake -S . -B build-app -G "Visual Studio 17 2022" -A x64 -DENS_BUILD_APP=ON
 cmake --build build-app --config Release --target KS32_Standalone KS32_VST3 KS32_AppTests
 ```
 
-The checks that run the firmware read the ROMs from `ks-32/` (`-DENS_ROM_DIR=<folder>` points them elsewhere). The emulator core, its tools and its tests (`src/`, `tools/`, `tests/`) build without JUCE, with MSVC or MinGW-w64:
+The checks that run the firmware read the ROMs from `ks-32/`, a git-ignored folder you fill yourself (`-DENS_ROM_DIR=<folder>` points them elsewhere). The emulator core, its tools and its tests (`src/`, `tools/`, `tests/`) build without JUCE, with MSVC or MinGW-w64:
 
 ```powershell
 cmake -S . -B build-msvc -G "Visual Studio 17 2022" -A x64

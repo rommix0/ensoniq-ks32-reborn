@@ -6,7 +6,7 @@ project is; this file is how to work on it.
 ## The project in one paragraph
 
 An emulator of the Ensoniq KS-32 synthesizer that runs the instrument's own OS v3.01 from the ROMs in
-`ks-32/`. Plain C++17 chip cores (68000, ES5505 OTIS, ES5510 ESP, 68681 DUART) make up a KS-32
+`ks-32/` (git-ignored, supplied by the user). Plain C++17 chip cores (68000, ES5505 OTIS, ES5510 ESP, 68681 DUART) make up a KS-32
 machine (`src/ks32`), a real-time engine drives it (`src/app`), and a JUCE 8 app wraps that engine as
 a Standalone and VST3 (`app/`) for Windows x64 (MSVC) and Linux x64 (GCC).
 
@@ -23,8 +23,8 @@ a Standalone and VST3 (`app/`) for Windows x64 (MSVC) and Linux x64 (GCC).
   JUCE only in `app/`.
 - **The audio path is real-time safe.** Nothing in `Engine::render` and below may allocate, lock or
   block after the boot. `ens_rt_tests` counts allocations and must report 0.
-- **Ensoniq material.** The six ROMs the app needs are in `ks-32/`; add no other ROMs, service
-  manual images or datasheets to git (`datasheets/` is ignored on purpose). A dist built with
+- **Ensoniq material.** The six ROMs the app needs live in `ks-32/`, which is git-ignored; never add
+  ROMs, service manual images or datasheets to git (`ks-32/` and `datasheets/` are ignored on purpose). A dist built with
   `-RomFolder` contains the ROMs: never publish one.
 - **Tests never touch the user's own settings or memory.** Point the app at a temp folder with
   `KS32_SETTINGS_DIR`.
