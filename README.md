@@ -4,7 +4,7 @@
 
 An emulator of the Ensoniq KS-32 (1992), the 76-key weighted-action "MIDI Studio" synthesizer. It runs the instrument's own operating system, OS v3.01, from your ROM files on an emulated machine: a 68000 CPU, the ES5505 OTIS wave chip, the ES5510 ESP effects chip, the 68681 DUART and the front panel link. Every screen, sound and effect comes from the original firmware, unmodified.
 
-It is a Windows x64 and Linux x64 app in two formats built from the same code: a **Standalone** program (`KS-32.exe`, `KS-32` on Linux) and a **VST3** instrument (`KS-32.vst3`). Both draw the whole front panel: the 2 x 16 display, the LEDs, every button, the sliders, both wheels and the 76 keys.
+It is a Windows x64, Linux x64 and macOS app in two formats built from the same code: a **Standalone** program (`KS-32.exe`, `KS-32` on Linux, `KS-32.app` on macOS) and a **VST3** instrument (`KS-32.vst3`). Both draw the whole front panel: the 2 x 16 display, the LEDs, every button, the sliders, both wheels and the 76 keys.
 
 ## What works
 
@@ -29,20 +29,20 @@ The ROMs are Ensoniq's copyrighted firmware and samples and are not in this repo
 | `sq1-u25.bin`, `sq1-u26.bin` | 512 KB each | Wave ROMs            |
 | `rom2.u39`, `rom3.u38`       | 1 MB each   | Wave ROMs            |
 
-On the first start, open the gear on the left of the panel, then **Choose folder…**. A folder named `roms` beside `KS-32.exe` (`KS-32` on Linux) is used automatically when no folder has been chosen.
+On the first start, open the gear on the left of the panel, then **Choose folder…**. A folder named `roms` beside `KS-32.exe` (`KS-32` on Linux, `KS-32.app` on macOS) is used automatically when no folder has been chosen.
 
 ## Using it
 
-**Standalone.** Run `KS-32.exe` (`KS-32` on Linux). On the gear page, under AUDIO AND MIDI, pick the audio output and enable your MIDI keyboard. The machine boots in real time, as the instrument does, and lands on `ROM 00 KS Grand Piano`.
+**Standalone.** Run `KS-32.exe` (`KS-32` on Linux, `KS-32.app` on macOS). On the gear page, under AUDIO AND MIDI, pick the audio output and enable your MIDI keyboard. The machine boots in real time, as the instrument does, and lands on `ROM 00 KS Grand Piano`.
 
-**VST3.** Copy the `KS-32.vst3` folder to `C:\Program Files\Common Files\VST3` (on Linux `~/.vst3`), rescan plugins in your DAW and add KS-32 to an instrument track. The plugin shares the ROM folder setting with the standalone.
+**VST3.** Copy the `KS-32.vst3` folder to `C:\Program Files\Common Files\VST3` (on Linux `~/.vst3`, on macOS `~/Library/Audio/Plug-Ins/VST3`), rescan plugins in your DAW and add KS-32 to an instrument track. The plugin shares the ROM folder setting with the standalone.
 
 The full guide (settings, memory, the panel, the VST3 state, debug hooks) is
 [docs/ks32app.md](docs/ks32app.md).
 
 ## Building
 
-Needs Windows, Visual Studio 2022 (MSVC x64) and CMake 3.20 or later. The first configure fetches JUCE 8 (about 150 MB) into the build folder.
+On Windows: needs Visual Studio 2022 (MSVC x64) and CMake 3.20 or later. The first configure fetches JUCE 8 (about 150 MB) into the build folder.
 
 ```powershell
 cmake -S . -B build-app -G "Visual Studio 17 2022" -A x64 -DENS_BUILD_APP=ON
@@ -70,6 +70,17 @@ cmake --build build-linux-app --target KS32_Standalone KS32_VST3 KS32_AppTests
 ```
 
 The outputs are in `build-linux-app/app/KS32_artefacts/Release/` (`Standalone/KS-32`, `VST3/KS-32.vst3`). The core builds the same way without `-DENS_BUILD_APP=ON`.
+
+### macOS
+
+Needs Xcode (Apple Clang) and CMake 3.20 or later:
+
+```bash
+cmake -S . -B build-mac-app -DCMAKE_BUILD_TYPE=Release -DENS_BUILD_APP=ON
+cmake --build build-mac-app -j 8 --target KS32_Standalone KS32_VST3 KS32_AppTests
+```
+
+The outputs are in `build-mac-app/app/KS32_artefacts/Release/` (`Standalone/KS-32.app`, `VST3/KS-32.vst3`), built for the Mac's own architecture. There is no Audio Unit build and no release script for macOS. The core builds the same way without `-DENS_BUILD_APP=ON`.
 
 ### A release folder
 

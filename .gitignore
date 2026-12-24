@@ -8,3 +8,27 @@ __pycache__/
 .worktrees/
 testdata/
 dist/
+
+# Ensoniq ROMs, wherever they are put (tests/data/*.bin are test inputs, not ROMs)
+roms/
+ks32v*.bin
+sq1-u*.bin
+sq232_*
+rom[0-9].u[0-9]*
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Icon[]
+__MACOSX/
+.Spotlight-V100
+.Trashes
+.fseventsd
+.TemporaryItems
+.DocumentRevisions-V100
+.VolumeIcon.icns
+.apdisk
+*.dSYM/
+xcuserdata/
