@@ -18,7 +18,16 @@ juce_add_plugin(KS32
   FORMATS Standalone VST3
   IS_SYNTH TRUE
   NEEDS_MIDI_INPUT TRUE
-  NEEDS_MIDI_OUTPUT TRUE)
+  NEEDS_MIDI_OUTPUT TRUE
+  ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/icon/KS-32.png"
+  ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/icon/KS-32-32.png")
+
+# JUCE makes the Mac icon from the two images above while configuring. Put the hand-made one in its
+# place: it holds every size, with simpler art at 16, 32 and 64 px.
+if(APPLE)
+  get_target_property(ks32_icns KS32 JUCE_ICON_FILE)
+  configure_file(icon/KS-32.icns "${ks32_icns}" COPYONLY)
+endif()
 
 target_sources(KS32 PRIVATE
   source/Processor.cpp source/PanelEditor.cpp source/AppSettings.cpp source/RomFolder.cpp source/MemoryFile.cpp
