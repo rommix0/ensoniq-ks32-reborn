@@ -1,5 +1,5 @@
 #pragma once
-// The plugin's AudioProcessor: owns the settings and the engine and plays it, stereo out, MIDI in.
+// The plugin's AudioProcessor: owns the settings and the engine and plays it, stereo out, MIDI in and out.
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <atomic>
@@ -59,13 +59,15 @@ public:
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     using AudioProcessor::processBlock;
+    void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    using AudioProcessor::processBlockBypassed;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
+    bool producesMidi() const override { return true; }  // DECISION A24: the firmware's MIDI out
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
 
@@ -110,6 +112,19 @@ private:
     juce::String romError_, memoryError_;
     double rate_ = 0;  // 0 until prepareToPlay
     int block_ = 0;
+    // DECISION A24: the block's MIDI out, copied into the host's buffer. JUCE's MidiBuffer takes messages up to
+    // 65 535 bytes; the reserve holds one of those and a block's other messages, so the audio thread never grows it.
+    static constexpr size_t kMidiOutReserve = size_t{1} << 17;
+    juce::MidiBuffer midiOut_;
+    static void addMidiOut(void* self, int offset, const uint8_t* data, int size);
+    // DECISION A25: the outputs are AC-coupled; the chips' digital output carries a few LSB of DC.
+    static constexpr double kDcHz = 5.0;
+    struct DcBlock {
+        float x1 = 0, y1 = 0;
+        void run(float* x, int n, float r);
+    };
+    DcBlock dc_[2];
+    float dcR_ = 0;
     int ticks_ = 0;            // timer ticks (30 Hz) since the last save request
     bool ramPending_ = false;  // a requestRam is waiting for takeRam
     std::vector<uint8_t> ramBuf_;

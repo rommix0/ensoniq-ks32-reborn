@@ -4,7 +4,7 @@ The KS-32 app runs the user's KS-32 OS ROM (v3.01) on the emulated machine of Pl
 
 It is built in two formats from the same code: a Standalone program (`KS-32.exe`) and a VST3 instrument (`KS-32.vst3`). Windows x64 (MSVC), Linux x64 (GCC) and macOS (Apple Clang).
 
-The design is `docs/design/2026-10-28-ks32-juce-app-design.md`, the decisions are `A1` to `A23` in `docs/decisions.md` (`# KS-32 app`), and the verification reports are `docs/verification-plan7.md` (the app) and `docs/verification-plan8.md` (the plugin state, the host parameters and the VST3 memory; design `docs/design/2026-11-04-ks32-vst3-release-design.md`).
+The design is `docs/design/2026-10-28-ks32-juce-app-design.md`, the decisions are `A1` to `A25` in `docs/decisions.md` (`# KS-32 app`), and the verification reports are `docs/verification-plan7.md` (the app) and `docs/verification-plan8.md` (the plugin state, the host parameters and the VST3 memory; design `docs/design/2026-11-04-ks32-vst3-release-design.md`).
 
 ## Building
 
@@ -56,14 +56,16 @@ The paths below are Windows'. On Linux, `%APPDATA%\KS-32` is `~/.config/KS-32` a
 - **`%APPDATA%\KS-32\settings.xml`**: the ROM folder and the memory file. Each change is saved at once. The Standalone and the VST3 share it.
 - **`%APPDATA%\KS-32\ks32-memory.bin`** (the default; **Change…** on the settings page picks another file): the battery memory, the whole 64 KB RAM, so the firmware's settings, edited sounds and sequences survive a restart. It is loaded at start (a file of the wrong size is reported on the settings page and ignored, and the machine starts cold). It is saved on close and every 60 s, but only once the machine has booted (A11). Each save writes `<file>.tmp` and then replaces the file, so a crash in the middle of a save keeps the old image. **Change…** refuses a file in the ROM folder (`ks32v301lower.bin` is 64 KB too) and one that cannot be written; a save that fails is reported on the settings page (`Memory not saved: <file>`).
 - **Erase memory…** asks first, then writes 64 KB of zeros to the memory file at once and restarts the machine from it: the firmware rebuilds its memory as it boots (A11, ruling R7). If the file cannot be written, nothing is erased, the machine keeps running and the settings page says so.
-- **`%APPDATA%\KS-32\KS-32.settings`**: the Standalone wrapper's own file (JUCE's), with the audio device, buffer size and MIDI inputs.
+- **`%APPDATA%\KS-32\KS-32.settings`**: the Standalone wrapper's own file (JUCE's), with the audio device, buffer size, MIDI inputs and MIDI output.
 - **The VST3 does not write the shared file by itself.** The file above is the Standalone's memory. A VST3 instance keeps its memory in the host's project (next section) and never saves to the file on close or on a timer, so many instances cannot overwrite each other. A new instance starts from the file. **Copy to shared memory…** is the one way a VST3 writes it (see the table below).
 
 ## Audio and MIDI
 
-- **Standalone.** The settings page's AUDIO AND MIDI section is JUCE's device selector: output device, buffer size and MIDI inputs. Enable the keyboard (for example the Q25) there. Under it a line gives the rates ("The KS-32 runs at 29 762 Hz and is resampled to … Hz") and the underrun count since start. The wrapper's own Options menu also stays.
-- **VST3.** The host owns the devices, so that section is hidden. MIDI comes from the host's track, every byte as the MIDI IN jack would receive it, sysex and real-time included (A12). The output is one stereo bus. The plugin saves its state in the host's project (see "VST3: the state in the project"). The sliders, wheels and the Sound value are host parameters.
-- **MIDI out** from the firmware is counted and not sent anywhere. The app reads it only to know which sound is selected.
+- **Standalone.** The settings page's AUDIO AND MIDI section is JUCE's device selector: output device, buffer size, MIDI inputs and the MIDI output. Enable the keyboard (for example the Q25) there. Under it a line gives the rates ("The KS-32 runs at 29 762 Hz and is resampled to … Hz") and the underrun count since start. The wrapper's own Options menu also stays.
+- **VST3.** The host owns the devices, so that section is hidden. MIDI comes from the host's track, every byte as the MIDI IN jack would receive it, sysex and real-time included (A12). When the host bypasses the plugin the machine keeps running and takes MIDI, and the audio is silent (A24). The output is one stereo bus. The plugin saves its state in the host's project (see "VST3: the state in the project"). The sliders, wheels and the Sound value are host parameters.
+- **MIDI out** (A24). What the firmware sends goes to the Standalone's MIDI output device or the VST3's MIDI output, as whole messages at their place in the block: the panel keys, sound picks, Play and Stop, sequences and sysex. Notes arriving on MIDI in are not sent out again (the firmware's "MIDI Loop = OFF"). Each start or restart of the machine sends the firmware's own start-up messages (a few controllers, a pitch bend and a program change on channels 1 and 3), as the instrument does.
+- **Sysex** (A3, A24). Editors and librarians need **System Excl= ON** (System/MIDI, Screen 8, then Up/Yes); a new memory has it OFF. Dumps move at the MIDI wire's speed, about 3 KB a second: all the internal programs (32 647 bytes) take about 10 s each way. A single message over 65 535 bytes is not carried.
+- **DC** (A25). A 5 Hz high-pass on each output removes the small DC offset the chips' arithmetic leaves after a note.
 
 ## VST3: the state in the project
 
@@ -112,7 +114,7 @@ These are OS v3.01's own behaviour (found in Plan 6). The app does not work arou
 
 ## Transport buttons
 
-- **Play** (code 09) makes the firmware send MIDI Start (`FA`), and **Stop/Continue** (code 29) MIDI Stop (`FC`) (A14). With an empty sequence neither changes the display or the LEDs, and MIDI out is not forwarded, so pressing them shows nothing. How Continue is given (a chord or a second press) was not tested.
+- **Play** (code 09) makes the firmware send MIDI Start (`FA`), and **Stop/Continue** (code 29) MIDI Stop (`FC`) (A14). Both go to MIDI out (A24). With an empty sequence neither changes the display or the LEDs. How Continue is given (a chord or a second press) was not tested.
 - **Record** has no code: the hunt found none. It is drawn dimmed, does nothing, and its tooltip says "Not available: code not found".
 
 ## Debug hooks

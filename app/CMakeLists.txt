@@ -18,7 +18,7 @@ juce_add_plugin(KS32
   FORMATS Standalone VST3
   IS_SYNTH TRUE
   NEEDS_MIDI_INPUT TRUE
-  NEEDS_MIDI_OUTPUT FALSE)
+  NEEDS_MIDI_OUTPUT TRUE)
 
 target_sources(KS32 PRIVATE
   source/Processor.cpp source/PanelEditor.cpp source/AppSettings.cpp source/RomFolder.cpp source/MemoryFile.cpp

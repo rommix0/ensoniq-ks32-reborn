@@ -13,10 +13,12 @@ It is a Windows x64, Linux x64 and macOS app in two formats built from the same 
   (right-click or Shift-click latches a button), the service screens.
 - Battery memory: settings, edited sounds and sequences survive a restart (the Standalone keeps
   them in a file, the VST3 in the DAW project).
+- MIDI out, sysex included: the panel keys, sound picks, sequences and dumps go to the Standalone's
+  MIDI output or the host.
 - VST3: the state is saved in the project and comes back with its sound, and Volume, Data Entry,
   the wheels and Sound are host parameters that can be automated.
 
-Not emulated or not done: the memory card (the slot reads empty), MIDI out (the firmware's output is read but not sent anywhere), the Record button (its code was not found), and the glyphs for a few display codes. The details are in [docs/ks32app.md](docs/ks32app.md).
+Not emulated or not done: the memory card (the slot reads empty), the Record button (its code was not found), and the glyphs for a few display codes. The details are in [docs/ks32app.md](docs/ks32app.md).
 
 ## The ROMs
 

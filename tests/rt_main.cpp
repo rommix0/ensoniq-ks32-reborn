@@ -1,5 +1,6 @@
 // ens_rt_tests: the real-time checks. Global operator new and delete are replaced here, so this
 // is its own executable; they count the allocations made between allocStart() and allocStop().
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -147,6 +148,27 @@ TEST(rt_engine_render_does_not_allocate) {
     e->render(l, r, kBlock);  // the first block at the new rate
     using ens::app::Event;
     const uint8_t on[] = {0x90, 0x3C, 0x64}, off[] = {0x80, 0x3C, 0x40};
+    // A24, A3: System Excl on, so the OS answers a program dump request, and a host sysex longer than the wire.
+    for (const Button b : {Button::SystemMidi, Button::Screen8, Button::UpYes})
+        for (const bool down : {true, false}) {
+            e->post({Event::Kind::Button, static_cast<uint8_t>(b), down, 0});
+            for (int i = 0; i < 20; ++i) e->render(l, r, kBlock);
+        }
+    struct Out {
+        size_t messages = 0, longest = 0;
+    } sent;
+    e->setMidiOut(
+        [](void* ctx, int, const uint8_t*, int size) {
+            auto& o = *static_cast<Out*>(ctx);
+            ++o.messages;
+            o.longest = std::max(o.longest, static_cast<size_t>(size));
+        },
+        &sent);
+    const uint8_t ask[] = {0xF0, 0x0F, 0x06, 0x00, 0x00, 0x00, 0x00, 0x01, 0xF7};  // the current program: 415 bytes
+    std::vector<uint8_t> longSysex(3000, 0x00);
+    longSysex[0] = 0xF0;
+    longSysex[1] = 0x7D;
+    longSysex.back() = 0xF7;
     std::vector<uint8_t> ram(0x10000);
     ens::app::Snapshot s;
     bool taken = false;
@@ -165,6 +187,8 @@ TEST(rt_engine_render_does_not_allocate) {
             e->setProgram(b % 10 == 0 ? 9 : 5);
             e->setAnalog(Analog::Volume, static_cast<uint16_t>(0x200 + b));
         }
+        if (b == 2) e->midi(0, ask, sizeof ask);
+        if (b == 60) e->midi(0, longSysex.data(), static_cast<int>(longSysex.size()));
         if (b == 50) e->requestRam();
         e->render(l, r, kBlock);
         s = e->snapshot();
@@ -172,7 +196,9 @@ TEST(rt_engine_render_does_not_allocate) {
     }
     const size_t n = allocStop();
     std::printf("  allocations: %zu, frames %llu\n", n, static_cast<unsigned long long>(s.frames));
+    std::printf("  MIDI out: %zu messages, the longest %zu bytes\n", sent.messages, sent.longest);
     CHECK(taken);
+    CHECK(sent.longest > 256);
     CHECK_EQ(n, 0u);
 }
 

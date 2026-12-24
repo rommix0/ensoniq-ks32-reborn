@@ -175,6 +175,7 @@ bool Ks32Processor::restart(Ram ram) {
     }
     std::string e;
     auto fresh = ens::app::Engine::create(roms_, e);
+    if (fresh) fresh->setMidiOut(&Ks32Processor::addMidiOut, this);
     if (fresh && !img.empty() && !fresh->loadRam(img, e)) fresh.reset();
     const bool ok = fresh != nullptr;
     if (ok) {
@@ -231,9 +232,29 @@ void Ks32Processor::tick() {
 }
 
 void Ks32Processor::prepareToPlay(double sampleRate, int maximumExpectedSamplesPerBlock) {
-    rate_ = sampleRate;
+    rate_ = sampleRate > 0 ? sampleRate : 0;  // no rate (0 or NaN from a host): unprepared, silent (Engine::prepare)
     block_ = maximumExpectedSamplesPerBlock;
+    // DECISION A25: a one-pole high-pass at kDcHz.
+    dcR_ = rate_ > 0 ? static_cast<float>(std::exp(-2.0 * juce::MathConstants<double>::pi * kDcHz / rate_)) : 0.0f;
+    for (auto& d : dc_) d = {};
+    midiOut_.clear();
+    midiOut_.ensureSize(kMidiOutReserve);
     if (engine_) engine_->prepare(rate_, block_);
+}
+
+// DECISION A25: y = x - x1 + R * y1 per channel.
+void Ks32Processor::DcBlock::run(float* x, int n, float r) {
+    for (int i = 0; i < n; ++i) {
+        const float y = x[i] - x1 + r * y1;
+        x1 = x[i];
+        y1 = y;
+        x[i] = y;
+    }
+}
+
+// DECISION A24: called in Engine::render. A message over 65 535 bytes does not fit a MidiBuffer and is dropped.
+void Ks32Processor::addMidiOut(void* self, int offset, const uint8_t* data, int size) {
+    static_cast<Ks32Processor*>(self)->midiOut_.addEvent(data, size, offset);
 }
 
 bool Ks32Processor::isBusesLayoutSupported(const BusesLayout& layouts) const {
@@ -246,6 +267,7 @@ void Ks32Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuf
     audioThread_.store(juce::Thread::getCurrentThreadId(), std::memory_order_relaxed);  // DECISION A21
     if (!engine_ || buffer.getNumChannels() < 2) {
         buffer.clear();
+        midi.clear();  // DECISION A24: no MIDI out, and the input is not echoed
         return;
     }
     // Parameter values cross as atomic raw values: no lock, no allocation (A17).
@@ -265,7 +287,20 @@ void Ks32Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuf
         engine_->setProgram(sound);
     // DECISION A12: every byte of every message, sysex and real-time included, as the MIDI IN jack.
     for (const auto m : midi) engine_->midi(m.samplePosition, m.data, m.numBytes);
-    engine_->render(buffer.getWritePointer(0), buffer.getWritePointer(1), buffer.getNumSamples());
+    const int n = buffer.getNumSamples();
+    engine_->render(buffer.getWritePointer(0), buffer.getWritePointer(1), n);
+    for (int c = 0; c < 2; ++c) dc_[c].run(buffer.getWritePointer(c), n, dcR_);  // DECISION A25
+    // DECISION A24: the input is consumed and the output replaces it. Copied, not swapped, so the reserve stays ours.
+    midi.clear();
+    midi.addEvents(midiOut_, 0, -1, 0);
+    midiOut_.clear();
+}
+
+// DECISION A24: host bypass keeps the machine running and takes MIDI as processBlock does, so a note-off sent
+// while bypassed is not lost and the input is not echoed as MIDI out (JUCE's default would); the audio is silent.
+void Ks32Processor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    processBlock(buffer, midi);
+    buffer.clear();
 }
 
 // DECISION A21: once booted, the running RAM, whatever thread asks. On the audio thread (the one that

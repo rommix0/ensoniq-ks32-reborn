@@ -232,8 +232,18 @@ only their ratio). High for channel A, confirmed by MIDI in. Low for channel B.
     - A preset (Select Seq/Preset, Bank 3, "PRESET 00 Loc=30"): nothing. A preset selection sends
       no MIDI.
 - **System messages.** `ks32emu play` takes MIDI from `MidiIn` (`tools/ks32play/midi_in_win.h`).
-  `MidiIn` drops status 0xF0 and up: sysex, clock and active sensing. Sysex dumps are not a goal of
-  this plan. `ks32emu render` sends only what `parseSmf` gives, which is channel messages.
+  `MidiIn` drops status 0xF0 and up: sysex, clock and active sensing. `ks32emu render` sends only what
+  `parseSmf` gives, which is channel messages. The app passes everything (A12, A24).
+- **Sysex.** Found 2026-12-23 by sending bytes to the running OS and watching MIDI out and the display.
+  - With "System Excl= OFF" (the default) nothing is answered. Up/Yes on that page turns it ON.
+  - An Identity Request `F0 7E 7F 06 01 F7` gives `F0 7E 00 06 02 0F 06 00 00 00 00 00 03 01 F7`.
+  - `F0 0F 06 00 00 00 hh ll F7`, with a message type as two nybbles, asks for a dump. Types 0x00 to
+    0x27 were tried, each on a freshly booted machine with a new memory. 01 gives 415 bytes and 02
+    gives 32 647 bytes, one message each: 204 bytes a program as nybbles, for 1 and 80 programs, plus 7
+    framing bytes. 03 gives a 19-byte message and 5 bytes more, 04 one of 19 bytes, and 05 those of 02 and 04.
+  - 06 and 07 give a 9-byte reply of type 01: `F0 0F 06 00 00 01 00 01 F7` and `... 00 00 F7`. The other
+    types gave nothing.
+  - The 02 dump sent back in is taken without an error, and the display goes to INT 00.
 
 **How the selections were found.** A scratch harness (not committed) cold-booted a zero RAM image
 for 3300 ms and drained MIDI out. It pressed the buttons (100 ms held, 300 ms apart), ran 500 ms

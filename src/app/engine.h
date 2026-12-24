@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "app/spsc_ring.h"
+#include "common/ring.h"
 #include "ks32/machine.h"
 #include "player/resampler.h"
 
@@ -30,7 +31,7 @@ struct Snapshot {
     bool booted = false;
     uint64_t frames = 0;       // machine frames since the last power-on (create or loadRam)
     uint32_t midiDropped = 0;  // MIDI-in bytes dropped: the block store (A3) plus the DUART (A1)
-    uint64_t midiOutBytes = 0;  // MIDI-out bytes drained and discarded (A2)
+    uint64_t midiOutBytes = 0;  // MIDI-out bytes drained (A2)
     int16_t program = -1;       // the current sound 0-127; -1 until the boot ends (A15)
     std::array<uint8_t, 8> select{};  // the bytes that select it: bank select, then Cn pp (A15)
     uint8_t selectLen = 0;      // 0 until a selection has been seen or sent
@@ -57,6 +58,17 @@ public:
     bool takeRam(std::vector<uint8_t>& out);  // true once a requested copy is ready
     // Audio thread:
     void midi(int offset, const uint8_t* data, int size);  // before render, offsets in this block (A3)
+    // DECISION A3: MIDI-in bytes held until the DUART's wire has room: 256 KB, twice the battery RAM as nybbles.
+    static constexpr size_t kMidiHeld = size_t{1} << 18;
+    size_t midiWaiting() const { return midiHeld_.size() + m_->duart().rxQueued(ks32::kMidiChannel); }
+    // DECISION A24: during render, each whole message the firmware sent on MIDI out (running status expanded, a
+    // sysex from F0 to F7, real-time bytes alone), in order, with the output frame of the render call it ended at.
+    // Must not allocate, lock or block. Set before the audio starts; nullptr drops the messages.
+    using MidiOut = void (*)(void* ctx, int offset, const uint8_t* data, int size);
+    void setMidiOut(MidiOut fn, void* ctx) {
+        outFn_ = fn;
+        outCtx_ = ctx;
+    }
     void render(float* l, float* r, int frames);  // any frames >= 0; pieces of maxBlock
     void setProgram(int n);                       // requests a sound 0-127 (A15)
     void adoptProgram(int n);                     // as setProgram, but never sends: a value followed from the snapshot (A18)
@@ -66,24 +78,27 @@ private:
     explicit Engine(std::unique_ptr<ks32::Machine> m);
     void apply(const Event& e);
     void renderPiece(float* l, float* r, int frames);
-    void feedMidi(uint64_t upTo);  // the stored bytes due before block frame upTo
+    void feedMidi(uint64_t upTo);  // the held bytes due before machine frame upTo, while the wire has room
+    void midiOutByte(uint8_t b);
+    void emitMidi(const uint8_t* d, int n);
     void blockStart();             // sends the requested sound, applies the analogs (A15, A16)
     void sendSelect(const uint8_t* b, int n);
 
-    struct MidiByte {
-        uint64_t frame;  // machine frame of the block it enters before (A3)
-        uint8_t byte;
+    struct MidiRun {
+        uint64_t frame;  // machine frame since power-on it enters before, at the earliest (A3)
+        uint32_t left;   // its bytes still in midiHeld_
     };
     // A running-status MIDI parser for one stream: feed returns true when a message is complete.
     struct MidiParse {
         uint8_t status = 0, d[2] = {0, 0};
         int n = 0;
         bool sysex = false;
+        bool open = false;  // inside a message: after its status byte (or F0), before its last byte
         bool feed(uint8_t b);
     };
     void track(const MidiParse& p, bool fromIn);  // a complete message: program, bank, notes
 
-    static constexpr int kMidiStore = 1024;  // DECISION A3
+    static constexpr size_t kMidiRuns = 1024;  // DECISION A3
     static constexpr size_t kEventQueue = 256;  // DECISION A4
 
     std::unique_ptr<ks32::Machine> m_;
@@ -92,11 +107,18 @@ private:
     double outRate_ = 48000;
     int maxBlock_ = 0;
     uint64_t frames_ = 0;      // machine frames since power-on
-    uint64_t blockFrame_ = 0;  // machine frames run in this block
-    MidiByte midi_[kMidiStore];
-    int midiCount_ = 0, midiNext_ = 0;
+    ByteRing<kMidiHeld> midiHeld_;  // MIDI in still to enter, in runs of one frame each (A3)
+    std::array<MidiRun, kMidiRuns> runs_{};
+    size_t runHead_ = 0, runCount_ = 0;
     uint32_t storeDropped_ = 0;
     uint64_t midiOut_ = 0;
+    MidiOut outFn_ = nullptr;  // A24
+    void* outCtx_ = nullptr;
+    std::vector<uint8_t> outSysex_;  // kMidiHeld bytes, allocated once
+    size_t outSysexLen_ = 0;         // 0: no sysex in progress
+    uint8_t common_[3] = {};         // a system common message in progress
+    int commonLen_ = 0, commonNeed_ = 0;
+    int outAt_ = 0, outBase_ = 0, outFrames_ = 0;  // the message's offset, the piece's start, the call's frames
     SpscRing<Event, kEventQueue> events_;
     Event held_{};  // popped, waiting for room on the panel link
     bool holding_ = false;
@@ -107,7 +129,7 @@ private:
     MidiParse inParse_, outParse_;
     bool booted_ = false;  // the tracker's boot flag: frames_ reached kBootFrames
     int requested_ = -1, current_ = -1;
-    bool dirty_ = false, sending_ = false;
+    bool dirty_ = false, sending_ = false, bootSelect_ = false;
     uint32_t programSeq_ = 0;
     uint8_t channel_ = 0;  // the channel last seen in a program change
     bool bankSeen_ = false;

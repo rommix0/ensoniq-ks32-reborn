@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <thread>
@@ -590,6 +591,75 @@ void romsBesideApp(const juce::File& dir) {
     beside.deleteRecursively();
 }
 
+// midi_out (A24): the firmware's MIDI out leaves processBlock as whole messages at their place in the block; the
+// input is not echoed, bypassed or with no machine either.
+void midiOut(const juce::File& dir) {
+    if (!realRoms(dir)) return;
+    Ks32Processor p;
+    if (!p.engine()) return;
+    p.prepareToPlay(48000, 480);
+    run(p, 3400);
+    juce::AudioBuffer<float> buf(2, 480);
+    bool on = false, off = false, echoed = false, inside = true;
+    const auto blocks = [&](int count, bool bypassed) {
+        for (int i = 0; i < count; ++i) {
+            juce::MidiBuffer m;
+            if (i == 0) m.addEvent(juce::MidiMessage::controllerEvent(1, 0x50, 0x11), 0);  // an undefined CC
+            bypassed ? p.processBlockBypassed(buf, m) : p.processBlock(buf, m);
+            for (const auto e : m) {
+                const auto msg = e.getMessage();
+                on |= msg.isNoteOn() && msg.getNoteNumber() == 60;
+                off |= msg.isNoteOff() && msg.getNoteNumber() == 60;
+                echoed |= msg.isController() && msg.getControllerNumber() == 0x50;
+                inside &= e.samplePosition >= 0 && e.samplePosition < 480;
+            }
+            if (bypassed) CHECK(buf.getMagnitude(0, 480) == 0.0f);
+        }
+    };
+    p.engine()->post({ens::app::Event::Kind::Key, 60, true, 100});
+    blocks(20, false);
+    CHECK(p.producesMidi() && on && !off);
+    p.engine()->post({ens::app::Event::Kind::Key, 60, false, 100});
+    blocks(20, true);  // released while bypassed: the machine still runs, so no note hangs downstream
+    CHECK(off && !echoed && inside);
+
+    const auto empty = dir.getChildFile("no-roms");
+    empty.createDirectory();
+    AppSettings().setRomFolder(empty);
+    Ks32Processor none;
+    CHECK(none.engine() == nullptr);
+    none.prepareToPlay(48000, 480);
+    juce::MidiBuffer m;
+    m.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+    none.processBlock(buf, m);
+    CHECK(m.isEmpty());
+}
+
+// dc_blocked (A25): after a note the machine's own output sits about -12 and -14 LSB below 0; the host's does not.
+void dcBlocked(const juce::File& dir) {
+    if (!realRoms(dir)) return;
+    Ks32Processor p;
+    if (!p.engine()) return;
+    p.prepareToPlay(48000, 480);
+    run(p, 3400);
+    juce::MidiBuffer on, off;
+    on.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+    off.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+    run(p, 500, on);
+    run(p, 10000, off);
+    juce::AudioBuffer<float> buf(2, 480);
+    double sum[2] = {0, 0};
+    for (int b = 0; b < 100; ++b) {
+        juce::MidiBuffer none;
+        p.processBlock(buf, none);
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < 480; ++i) sum[c] += buf.getSample(c, i);
+    }
+    const double lsb[2] = {sum[0] / 48000 * 32768, sum[1] / 48000 * 32768};
+    std::printf("  mean after the tail: %.3f %.3f LSB\n", lsb[0], lsb[1]);
+    CHECK(std::abs(lsb[0]) < 0.25 && std::abs(lsb[1]) < 0.25);
+}
+
 // Ruling R8: KS32_SETTINGS_DIR points the plugin at a temp settings file naming the ROM folder,
 // so neither the user's settings nor their memory file is touched.
 void vst3(const juce::File& dir) {
@@ -624,17 +694,22 @@ void vst3(const juce::File& dir) {
     plugin->prepareToPlay(kRate, kBlock);
 
     juce::AudioBuffer<float> buf(2, kBlock);
-    juce::MidiBuffer midi;
+    juce::MidiBuffer midi, out;  // out: what the plugin sent (A24)
     const auto play = [&](int ms, float* peakL, float* peakR) {
         for (int b = 0; b < ms / 10; ++b) {
             buf.clear();
             plugin->processBlock(buf, midi);
+            for (const auto m : midi) out.addEvent(m.getMessage(), 0);
             midi.clear();
             if (peakL) *peakL = std::max(*peakL, buf.getMagnitude(0, 0, kBlock));
             if (peakR) *peakR = std::max(*peakR, buf.getMagnitude(1, 0, kBlock));
         }
     };
     play(3300, nullptr, nullptr);  // the boot: kBootMs 3200 plus a margin
+    bool program = false;  // the boot sends C0 00, which reaches the host through the VST3's event output
+    for (const auto m : out) program |= m.getMessage().isProgramChange() || m.getMessage().isController();
+    std::printf("  VST3 MIDI out during the boot: %d messages\n", out.getNumEvents());
+    CHECK(plugin->producesMidi() && program);
     midi.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8) 100), 0);
     float l = 0, r = 0;
     play(1000, &l, &r);
@@ -692,6 +767,8 @@ int main() {
     standaloneNoRam(dir.getChildFile("standalone"));
     romsBesideApp(dir.getChildFile("beside"));
     stateThreads(dir.getChildFile("threads"));
+    midiOut(dir.getChildFile("midi-out"));
+    dcBlocked(dir.getChildFile("dc"));
     vst3(dir.getChildFile("vst3"));
     dir.deleteRecursively();
     std::printf(failures == 0 ? "app_tests: all passed\n" : "app_tests: %d failed\n", failures);
