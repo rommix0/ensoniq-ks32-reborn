@@ -1,6 +1,6 @@
 // KS-32 app checks: checkRomFolder on a temp folder of dummy files the right size (never ROM
-// content), the memory file's load and save, the processor's memory-file guards, and (ruling R8) the built KS-32.vst3 loaded,
-// played and its editor opened through JUCE's own VST3 host, as a DAW would. On the real ROMs: the
+// content), the memory file's load and save, the processor's memory-file guards, and (ruling R8) the built KS-32.vst3
+// (and KS-32.component on macOS) loaded, played and its editor opened through JUCE's own hosts, as a DAW would. On the real ROMs: the
 // sound follow (A18), the plugin state and the memory per format (A20-A23).
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -17,6 +17,10 @@
 #include "../source/RomFolder.h"
 #include "app/analog_map.h"
 #include "ks32/panel.h"
+
+#if JUCE_MAC
+const char* registerBuiltAudioUnit(const char* bundlePath);  // au_register.cpp
+#endif
 
 namespace {
 
@@ -662,21 +666,20 @@ void dcBlocked(const juce::File& dir) {
 
 // Ruling R8: KS32_SETTINGS_DIR points the plugin at a temp settings file naming the ROM folder,
 // so neither the user's settings nor their memory file is touched.
-void vst3(const juce::File& dir) {
-    const juce::File bundle(KS32_VST3_PATH), roms(KS32_ROM_DIR);
-    if (!bundle.exists() || !roms.getChildFile("sq1-u25.bin").existsAsFile()) {
-        std::printf("  skip: VST3 or ROMs not found\n");
+void hosted(const char* kind, juce::AudioPluginFormat& format, const juce::String& id, const juce::File& dir) {
+    const juce::File roms(KS32_ROM_DIR);
+    if (!roms.getChildFile("sq1-u25.bin").existsAsFile()) {
+        std::printf("  skip %s: ROMs not found\n", kind);
         return;
     }
     setSettingsDir(dir);  // the plugin DLL reads this process's
     AppSettings().setRomFolder(roms);                                    // environment, so it lands here too
 
     const auto shared = dir.getChildFile("ks32-memory.bin");
-    const auto before = fileBytes(shared);  // A22: a VST3 instance never writes the shared file
+    const auto before = fileBytes(shared);  // A22: a plugin instance never writes the shared file
 
-    juce::VST3PluginFormat format;
     juce::OwnedArray<juce::PluginDescription> types;
-    format.findAllTypesForFile(types, bundle.getFullPathName());
+    format.findAllTypesForFile(types, id);
     CHECK(types.size() == 1);
     if (types.isEmpty()) return;
     CHECK(types[0]->name == "KS-32" && types[0]->isInstrument);
@@ -706,21 +709,21 @@ void vst3(const juce::File& dir) {
         }
     };
     play(3300, nullptr, nullptr);  // the boot: kBootMs 3200 plus a margin
-    bool program = false;  // the boot sends C0 00, which reaches the host through the VST3's event output
+    bool program = false;  // the boot sends C0 00, which reaches the host through the plugin's MIDI output
     for (const auto m : out) program |= m.getMessage().isProgramChange() || m.getMessage().isController();
-    std::printf("  VST3 MIDI out during the boot: %d messages\n", out.getNumEvents());
+    std::printf("  %s MIDI out during the boot: %d messages\n", kind, out.getNumEvents());
     CHECK(plugin->producesMidi() && program);
     midi.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8) 100), 0);
     float l = 0, r = 0;
     play(1000, &l, &r);
-    std::printf("  VST3 note peak: %.4f %.4f\n", l, r);
+    std::printf("  %s note peak: %.4f %.4f\n", kind, l, r);
     CHECK(l > 0.001f && r > 0.001f);
 
-    // The host-side editor makes the plugin's IPlugView, which builds the panel editor (A13 size).
+    // The host-side editor opens the plugin's own view, which builds the panel editor (A13 size).
     std::unique_ptr<juce::AudioProcessorEditor> ed(plugin->createEditorAndMakeActive());
     CHECK(ed != nullptr);
     if (ed) {
-        std::printf("  VST3 editor: %d x %d\n", ed->getWidth(), ed->getHeight());
+        std::printf("  %s editor: %d x %d\n", kind, ed->getWidth(), ed->getHeight());
         CHECK(ed->getWidth() >= 1020 && ed->getHeight() >= 360);
     }
     ed.reset();
@@ -739,17 +742,38 @@ void vst3(const juce::File& dir) {
     plugin->prepareToPlay(kRate, kBlock);
     plugin->setStateInformation(s.getData(), static_cast<int>(s.getSize()));
     play(3800, nullptr, nullptr);
-    std::printf("  VST3 restored sound: %d\n", soundOf(*plugin));
+    std::printf("  %s restored sound: %d\n", kind, soundOf(*plugin));
     CHECK(soundOf(*plugin) == 55);
     plugin->releaseResources();
     plugin.reset();
     CHECK(fileBytes(shared) == before);
 }
 
+void vst3(const juce::File& dir) {
+    const juce::File bundle(KS32_VST3_PATH);
+    if (!bundle.exists()) {
+        std::printf("  skip: VST3 not found\n");
+        return;
+    }
+    juce::VST3PluginFormat format;
+    hosted("VST3", format, bundle.getFullPathName(), dir);
+}
+
+#if JUCE_MAC
+// DECISION A26: the built Audio Unit, registered with this process only.
+void audioUnit(const juce::File& dir) {
+    const char* id = registerBuiltAudioUnit(KS32_AU_PATH);
+    CHECK(id != nullptr);
+    if (!id) return;
+    juce::AudioUnitPluginFormat format;
+    hosted("AU", format, id, dir);
+}
+#endif
+
 }  // namespace
 
 int main() {
-    juce::ScopedJuceInitialiser_GUI gui;  // the VST3 host and editor need the message manager
+    juce::ScopedJuceInitialiser_GUI gui;  // the plugin hosts and editors need the message manager
     const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
                          .getNonexistentChildFile("ks32_app_tests", "", false);
     romFolder(dir.getChildFile("roms"));
@@ -770,6 +794,9 @@ int main() {
     midiOut(dir.getChildFile("midi-out"));
     dcBlocked(dir.getChildFile("dc"));
     vst3(dir.getChildFile("vst3"));
+#if JUCE_MAC
+    audioUnit(dir.getChildFile("au"));
+#endif
     dir.deleteRecursively();
     std::printf(failures == 0 ? "app_tests: all passed\n" : "app_tests: %d failed\n", failures);
     return failures == 0 ? 0 : 1;

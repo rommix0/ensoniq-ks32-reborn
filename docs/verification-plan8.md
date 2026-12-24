@@ -144,3 +144,16 @@ User to run:
 - Standalone: pick a MIDI output on the gear page; the on-screen keys play an external synth or show in a MIDI monitor.
 - VST3 in a DAW: record the KS-32's MIDI output on another track.
 - A sysex librarian: request a dump with System Excl= ON, and send it back.
+
+## Addendum 2026-12-24: Audio Unit (A26)
+
+Run on macOS arm64, Release. The Audio Unit is built on macOS only; the change was not built on Windows or Linux.
+
+| Check | Result |
+|---|---|
+| `KS32_AppTests` | all passed; the built Audio Unit gives the VST3's figures: 29 MIDI messages in the boot, note peak 0.1600 / 0.1779, editor 1360 x 480, sound 55 restored |
+| `auval -v aumu Ks32 Kemu` | AU VALIDATION SUCCEEDED (a temporary installed copy, with `KS32_SETTINGS_DIR` set) |
+
+User to run:
+- Logic Pro or another Audio Unit host: add KS-32 to a software instrument track, play it, save and reopen the project.
+- MIDI out from the Audio Unit in a host that takes it.

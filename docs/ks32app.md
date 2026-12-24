@@ -2,9 +2,9 @@
 
 The KS-32 app runs the user's KS-32 OS ROM (v3.01) on the emulated machine of Plan 6 (`docs/ks32emu.md`) and draws the instrument's front panel around it: the 2 x 16 display, the 15 LEDs, every button, the Volume and Data Entry sliders, the two wheels and the 76 keys. The firmware drives the display and the LEDs and reads the controls, so every screen is the firmware's own. The app plays from a MIDI keyboard and from the on-screen keys.
 
-It is built in two formats from the same code: a Standalone program (`KS-32.exe`) and a VST3 instrument (`KS-32.vst3`). Windows x64 (MSVC), Linux x64 (GCC) and macOS (Apple Clang).
+It is built in two formats from the same code: a Standalone program (`KS-32.exe`) and a VST3 instrument (`KS-32.vst3`). macOS adds an Audio Unit (`KS-32.component`). Windows x64 (MSVC), Linux x64 (GCC) and macOS (Apple Clang).
 
-The design is `docs/design/2026-10-28-ks32-juce-app-design.md`, the decisions are `A1` to `A25` in `docs/decisions.md` (`# KS-32 app`), and the verification reports are `docs/verification-plan7.md` (the app) and `docs/verification-plan8.md` (the plugin state, the host parameters and the VST3 memory; design `docs/design/2026-11-04-ks32-vst3-release-design.md`).
+The design is `docs/design/2026-10-28-ks32-juce-app-design.md`, the decisions are `A1` to `A26` in `docs/decisions.md` (`# KS-32 app`), and the verification reports are `docs/verification-plan7.md` (the app) and `docs/verification-plan8.md` (the plugin state, the host parameters and the VST3 memory; design `docs/design/2026-11-04-ks32-vst3-release-design.md`).
 
 ## Building
 
@@ -26,14 +26,15 @@ On macOS (Xcode and CMake):
 
 ```bash
 cmake -S . -B build-mac-app -DCMAKE_BUILD_TYPE=Release -DENS_BUILD_APP=ON
-cmake --build build-mac-app -j 8 --target KS32_Standalone KS32_VST3 KS32_AppTests
+cmake --build build-mac-app -j 8 --target KS32_Standalone KS32_VST3 KS32_AU KS32_AppTests
 ```
 
 - The first configure fetches JUCE 8.0.16-security (git, about 150 MB) into `build-app/_deps`. Nothing is fetched into the source tree.
 - `ENS_ROM_DIR` (default: the repository's `ks-32` folder) is used only by the checks in `KS32_AppTests`; the app itself has no compiled-in ROM path.
 - The outputs are `build-app\app\KS32_artefacts\Release\Standalone\KS-32.exe` and the bundle folder `build-app\app\KS32_artefacts\Release\VST3\KS-32.vst3`. The build does not install the VST3; to use it in a DAW, copy the `KS-32.vst3` folder to `C:\Program Files\Common Files\VST3` (or a folder the DAW scans). On Linux the outputs are `build-linux-app/app/KS32_artefacts/Release/Standalone/KS-32` and `.../VST3/KS-32.vst3`, and the VST3 folder is `~/.vst3`. On macOS they are `build-mac-app/app/KS32_artefacts/Release/Standalone/KS-32.app` and `.../VST3/KS-32.vst3`, and the VST3 folder is `~/Library/Audio/Plug-Ins/VST3`.
+- **Audio Unit** (macOS, A26): `build-mac-app/app/KS32_artefacts/Release/AU/KS-32.component`. Copy it to `~/Library/Audio/Plug-Ins/Components` and restart the DAW. `auval -v aumu Ks32 Kemu` runs Apple's validation on the installed copy. Everything this guide says about the VST3 holds for the Audio Unit too: the settings, the memory, the state in the project and the parameters.
 - The app icon is in `app/icon/`. The drawings are `KS-32.svg` (128 px and up), `KS-32-64.svg` (64 px) and `KS-32-small.svg` (16 and 32 px). macOS uses `KS-32.icns`, made from all three. Windows gets an icon that JUCE makes from `KS-32.png` and `KS-32-32.png`. After changing a drawing, export the PNGs and the `.icns` again; the build does not do it.
-- Checks: `build-app\app\KS32_AppTests_artefacts\Release\KS32_AppTests.exe` (or `ctest --test-dir build-app -C Release -R app_tests`); on Linux `build-linux-app/app/KS32_AppTests_artefacts/Release/KS32_AppTests`, on macOS the same path under `build-mac-app`. It checks the ROM folder and the memory file, the host parameters, the state and the memory rules, and loads the built VST3 through JUCE's VST3 host: boot, a note, sound on both channels, the editor, and a second instance given the first's state (it skips that part without the ROMs).
+- Checks: `build-app\app\KS32_AppTests_artefacts\Release\KS32_AppTests.exe` (or `ctest --test-dir build-app -C Release -R app_tests`); on Linux `build-linux-app/app/KS32_AppTests_artefacts/Release/KS32_AppTests`, on macOS the same path under `build-mac-app`. It checks the ROM folder and the memory file, the host parameters, the state and the memory rules, and loads the built VST3 through JUCE's VST3 host: boot, a note, sound on both channels, the editor, and a second instance given the first's state. On macOS it does the same with the built Audio Unit, without installing it (it skips that part without the ROMs).
 
 **JUCE licence.** JUCE is dual-licensed: AGPLv3, or a commercial JUCE licence. A build of this app links JUCE, so giving the app to anyone else is under the AGPLv3's terms unless you hold a commercial JUCE licence. Building and using it yourself needs neither.
 

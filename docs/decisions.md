@@ -1049,3 +1049,10 @@ Machine-level choices (`src/ks32/machine.{h,cpp}`, Plan 6). Task 2 made them pro
 - Evidence: the machine's output is exactly 0 after the boot, and its mean is -11.9 / -13.8 LSB (left / right) 10 s after one middle C on ROM 00, so each sound left a step and the output sat off centre. Through the processor the mean is -0.002 / -0.002 LSB (app check `dcBlocked`). The residue comes from the cores' two's-complement truncation (P16), which follows the datasheets, so (b) would make the chips wrong. 5 Hz is a choice below hearing.
 - Confidence: Medium: that the KS-32's outputs are AC-coupled is assumed from common practice and was not checked in its schematic, and the corner is not from it.
 - Status: settled. `// DECISION A25` at `Ks32Processor::DcBlock`, `prepareToPlay` and `processBlock` (`app/source/Processor.cpp`, `Processor.h`).
+
+## A26: Audio Unit
+- Options: (a) no Audio Unit; (b) an AUv2 instrument from the same JUCE target; (c) an AUv3 app extension.
+- Choice: (b), since 2026-12-24, on macOS only: `aumu Ks32 Kemu`. It needs no code of its own: every format but the Standalone is `MemoryMode::Project` (A22), so its memory, state and parameters are the VST3's. (c) runs in a sandbox, which could not read a ROM folder the user picked elsewhere without more work. The build signs the bundle ad hoc, since the linker signs only the executable. The build does not install it.
+- Evidence: app_tests `audioUnit` hosts the built bundle through JUCE's Audio Unit host as `vst3` does: boot, MIDI out, a note, the editor, the state into a second instance, the shared file untouched. The figures equal the VST3's. The test registers the bundle with its own process under the subtype `KsTt`, so nothing is installed and an installed copy is not tested by mistake. `auval`: see the addendum in `docs/verification-plan8.md`.
+- Confidence: High for loading, sound and state. What Logic and other hosts do with its MIDI out is a user check.
+- Status: settled. `// DECISION A26` at `audioUnit` (`app/tests/app_tests.cpp`); the format is in `app/CMakeLists.txt`.

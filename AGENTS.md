@@ -8,7 +8,8 @@ project is; this file is how to work on it.
 An emulator of the Ensoniq KS-32 synthesizer that runs the instrument's own OS v3.01 from the ROMs in
 `ks-32/` (git-ignored, supplied by the user). Plain C++17 chip cores (68000, ES5505 OTIS, ES5510 ESP, 68681 DUART) make up a KS-32
 machine (`src/ks32`), a real-time engine drives it (`src/app`), and a JUCE 8 app wraps that engine as
-a Standalone and VST3 (`app/`) for Windows x64 (MSVC), Linux x64 (GCC) and macOS (Apple Clang).
+a Standalone and VST3 (`app/`) for Windows x64 (MSVC), Linux x64 (GCC) and macOS (Apple Clang, with an
+Audio Unit too).
 
 ## Rules that are not negotiable
 
@@ -60,12 +61,12 @@ cmake --build build-linux-app --target KS32_Standalone KS32_VST3 KS32_AppTests
 tools/dist.sh [--rom-folder ks-32]   # dist/KS-32-<version>-linux
 ```
 
-On macOS (Xcode and CMake; no dist script and no Audio Unit):
+On macOS (Xcode and CMake; no dist script):
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j 8
 cmake -S . -B build-mac-app -DCMAKE_BUILD_TYPE=Release -DENS_BUILD_APP=ON
-cmake --build build-mac-app -j 8 --target KS32_Standalone KS32_VST3 KS32_AppTests
+cmake --build build-mac-app -j 8 --target KS32_Standalone KS32_VST3 KS32_AU KS32_AppTests
 ```
 
 ## Testing
@@ -75,7 +76,7 @@ cmake --build build-mac-app -j 8 --target KS32_Standalone KS32_VST3 KS32_AppTest
 | Core suite | `build\ens_tests.exe`, `build-msvc\Release\ens_tests.exe` | Must pass on **both** toolchains. Firmware tests read `ENS_ROM_DIR` (default `ks-32/`). |
 | Real-time | `build\ens_rt_tests.exe` | Allocations after the boot must be 0. |
 | 68000 suite | `ctest --test-dir build -R m68k_suite` | Needs Tom Harte's tests in `testdata/` (ignored; see `docs/m68k.md`). |
-| App | `build-app\app\KS32_AppTests_artefacts\Release\KS32_AppTests.exe` | ROM folder, memory file, parameters, plugin state, and the built VST3 loaded headlessly. |
+| App | `build-app\app\KS32_AppTests_artefacts\Release\KS32_AppTests.exe` | ROM folder, memory file, parameters, plugin state, and the built VST3 (on macOS the Audio Unit too) loaded headlessly. |
 
 **The reference hashes must not change** unless a change is meant to alter emulation output. They are
 printed, not asserted, so compare them by hand: `ens_tests` prints `boot trace hash d2afd0fed8861cbd`
