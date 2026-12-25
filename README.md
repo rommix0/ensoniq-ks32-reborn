@@ -4,7 +4,7 @@
 
 An emulator of the Ensoniq KS-32 (1992), the 76-key weighted-action "MIDI Studio" synthesizer. It runs the instrument's own operating system, OS v3.01, from your ROM files on an emulated machine: a 68000 CPU, the ES5505 OTIS wave chip, the ES5510 ESP effects chip, the 68681 DUART and the front panel link. Every screen, sound and effect comes from the original firmware, unmodified.
 
-It is a Windows x64 and Linux x64 app in two formats built from the same code: a **Standalone** program (`KS-32.exe`, `KS-32` on Linux) and a **VST3** instrument (`KS-32.vst3`). Both draw the whole front panel: the 2 x 16 display, the LEDs, every button, the sliders, both wheels and the 76 keys.
+It is a Windows x64, Linux x64 and macOS app in two formats built from the same code: a **Standalone** program (`KS-32.exe`, `KS-32` on Linux, `KS-32.app` on macOS) and a **VST3** instrument (`KS-32.vst3`). On macOS there is also an **Audio Unit** (`KS-32.component`). All draw the whole front panel: the 2 x 16 display, the LEDs, every button, the sliders, both wheels and the 76 keys.
 
 ## What works
 
@@ -12,11 +12,13 @@ It is a Windows x64 and Linux x64 app in two formats built from the same code: a
 - The front panel as on the instrument: every page of the firmware, the two-button combinations
   (right-click or Shift-click latches a button), the service screens.
 - Battery memory: settings, edited sounds and sequences survive a restart (the Standalone keeps
-  them in a file, the VST3 in the DAW project).
-- VST3: the state is saved in the project and comes back with its sound, and Volume, Data Entry,
+  them in a file, the plugins in the DAW project).
+- MIDI out, sysex included: the panel keys, sound picks, sequences and dumps go to the Standalone's
+  MIDI output or the host.
+- VST3 and Audio Unit: the state is saved in the project and comes back with its sound, and Volume, Data Entry,
   the wheels and Sound are host parameters that can be automated.
 
-Not emulated or not done: the memory card (the slot reads empty), MIDI out (the firmware's output is read but not sent anywhere), the Record button (its code was not found), and the glyphs for a few display codes. The details are in [docs/ks32app.md](docs/ks32app.md).
+Not emulated or not done: the memory card (the slot reads empty), the Record button (its code was not found), and the glyphs for a few display codes. The details are in [docs/ks32app.md](docs/ks32app.md).
 
 ## The ROMs
 
@@ -29,20 +31,22 @@ The ROMs are Ensoniq's copyrighted firmware and samples and are not in this repo
 | `sq1-u25.bin`, `sq1-u26.bin` | 512 KB each | Wave ROMs            |
 | `rom2.u39`, `rom3.u38`       | 1 MB each   | Wave ROMs            |
 
-On the first start, open the gear on the left of the panel, then **Choose folder…**. A folder named `roms` beside `KS-32.exe` (`KS-32` on Linux) is used automatically when no folder has been chosen.
+On the first start, open the gear on the left of the panel, then **Choose folder…**. A folder named `roms` beside `KS-32.exe` (`KS-32` on Linux, `KS-32.app` on macOS) is used automatically when no folder has been chosen.
 
 ## Using it
 
-**Standalone.** Run `KS-32.exe` (`KS-32` on Linux). On the gear page, under AUDIO AND MIDI, pick the audio output and enable your MIDI keyboard. The machine boots in real time, as the instrument does, and lands on `ROM 00 KS Grand Piano`.
+**Standalone.** Run `KS-32.exe` (`KS-32` on Linux, `KS-32.app` on macOS). On the gear page, under AUDIO AND MIDI, pick the audio output and enable your MIDI keyboard. The machine boots in real time, as the instrument does, and lands on `ROM 00 KS Grand Piano`.
 
-**VST3.** Copy the `KS-32.vst3` folder to `C:\Program Files\Common Files\VST3` (on Linux `~/.vst3`), rescan plugins in your DAW and add KS-32 to an instrument track. The plugin shares the ROM folder setting with the standalone.
+**VST3.** Copy the `KS-32.vst3` folder to `C:\Program Files\Common Files\VST3` (on Linux `~/.vst3`, on macOS `~/Library/Audio/Plug-Ins/VST3`), rescan plugins in your DAW and add KS-32 to an instrument track. The plugin shares the ROM folder setting with the standalone.
 
-The full guide (settings, memory, the panel, the VST3 state, debug hooks) is
+**Audio Unit** (macOS). Copy `KS-32.component` to `~/Library/Audio/Plug-Ins/Components`, then restart your DAW and add KS-32 to a software instrument track. It works as the VST3 does.
+
+The full guide (settings, memory, the panel, the plugin state, debug hooks) is
 [docs/ks32app.md](docs/ks32app.md).
 
 ## Building
 
-Needs Windows, Visual Studio 2022 (MSVC x64) and CMake 3.20 or later. The first configure fetches JUCE 8 (about 150 MB) into the build folder.
+On Windows: needs Visual Studio 2022 (MSVC x64) and CMake 3.20 or later. The first configure fetches JUCE 8 (about 150 MB) into the build folder.
 
 ```powershell
 cmake -S . -B build-app -G "Visual Studio 17 2022" -A x64 -DENS_BUILD_APP=ON
@@ -71,6 +75,17 @@ cmake --build build-linux-app --target KS32_Standalone KS32_VST3 KS32_AppTests
 
 The outputs are in `build-linux-app/app/KS32_artefacts/Release/` (`Standalone/KS-32`, `VST3/KS-32.vst3`). The core builds the same way without `-DENS_BUILD_APP=ON`.
 
+### macOS
+
+Needs Xcode (Apple Clang) and CMake 3.20 or later:
+
+```bash
+cmake -S . -B build-mac-app -DCMAKE_BUILD_TYPE=Release -DENS_BUILD_APP=ON
+cmake --build build-mac-app -j 8 --target KS32_Standalone KS32_VST3 KS32_AU KS32_AppTests
+```
+
+The outputs are in `build-mac-app/app/KS32_artefacts/Release/` (`Standalone/KS-32.app`, `VST3/KS-32.vst3`, `AU/KS-32.component`), built for the Mac's own architecture. There is no release script for macOS. The core builds the same way without `-DENS_BUILD_APP=ON`.
+
 ### A release folder
 
 `tools\dist.ps1` builds the Standalone and the VST3 with the static C++ runtime (no Visual C++ redistributable needed) and assembles `dist\KS-32-<version>` with this README, the license and the app guide:
@@ -92,7 +107,7 @@ On Linux, `tools/dist.sh [--rom-folder ks-32]` does the same into `dist/KS-32-<v
 | `src/duart`           | The 68681 DUART (MIDI and the panel link)                                             |
 | `src/ks32`            | The KS-32 machine: memory map, panel protocol, keyboard, analog inputs, battery RAM   |
 | `src/app`             | The real-time engine the app drives, and the panel layout                             |
-| `app/`                | The JUCE Standalone and VST3                                                          |
+| `app/`                | The JUCE Standalone, VST3 and Audio Unit                                              |
 | `tools/`              | `ks32emu` (boot, render a MIDI file, live play from the command line) and other tools |
 | `docs/`               | Designs, decisions, verification reports and hardware notes                           |
 

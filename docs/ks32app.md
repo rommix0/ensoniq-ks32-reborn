@@ -2,13 +2,13 @@
 
 The KS-32 app runs the user's KS-32 OS ROM (v3.01) on the emulated machine of Plan 6 (`docs/ks32emu.md`) and draws the instrument's front panel around it: the 2 x 16 display, the 15 LEDs, every button, the Volume and Data Entry sliders, the two wheels and the 76 keys. The firmware drives the display and the LEDs and reads the controls, so every screen is the firmware's own. The app plays from a MIDI keyboard and from the on-screen keys.
 
-It is built in two formats from the same code: a Standalone program (`KS-32.exe`) and a VST3 instrument (`KS-32.vst3`). Windows x64 (MSVC) and Linux x64 (GCC).
+It is built in two formats from the same code: a Standalone program (`KS-32.exe`) and a VST3 instrument (`KS-32.vst3`). macOS adds an Audio Unit (`KS-32.component`). Windows x64 (MSVC), Linux x64 (GCC) and macOS (Apple Clang).
 
-The design is `docs/design/2026-10-28-ks32-juce-app-design.md`, the decisions are `A1` to `A23` in `docs/decisions.md` (`# KS-32 app`), and the verification reports are `docs/verification-plan7.md` (the app) and `docs/verification-plan8.md` (the plugin state, the host parameters and the VST3 memory; design `docs/design/2026-11-04-ks32-vst3-release-design.md`).
+The design is `docs/design/2026-10-28-ks32-juce-app-design.md`, the decisions are `A1` to `A26` in `docs/decisions.md` (`# KS-32 app`), and the verification reports are `docs/verification-plan7.md` (the app) and `docs/verification-plan8.md` (the plugin state, the host parameters and the VST3 memory; design `docs/design/2026-11-04-ks32-vst3-release-design.md`).
 
 ## Building
 
-The app is behind the CMake option `ENS_BUILD_APP` (default OFF), so the default builds (`build/`, `build-msvc/`) never need JUCE. It builds with MSVC x64 on Windows and GCC x64 on Linux:
+The app is behind the CMake option `ENS_BUILD_APP` (default OFF), so the default builds (`build/`, `build-msvc/`) never need JUCE. It builds with MSVC x64 on Windows, GCC x64 on Linux and Apple Clang on macOS:
 
 ```powershell
 cmake -S . -B build-app -G "Visual Studio 17 2022" -A x64 -DENS_BUILD_APP=ON
@@ -22,10 +22,19 @@ cmake -S . -B build-linux-app -G Ninja -DCMAKE_BUILD_TYPE=Release -DENS_BUILD_AP
 cmake --build build-linux-app --target KS32_Standalone KS32_VST3 KS32_AppTests
 ```
 
+On macOS (Xcode and CMake):
+
+```bash
+cmake -S . -B build-mac-app -DCMAKE_BUILD_TYPE=Release -DENS_BUILD_APP=ON
+cmake --build build-mac-app -j 8 --target KS32_Standalone KS32_VST3 KS32_AU KS32_AppTests
+```
+
 - The first configure fetches JUCE 8.0.16-security (git, about 150 MB) into `build-app/_deps`. Nothing is fetched into the source tree.
 - `ENS_ROM_DIR` (default: the repository's `ks-32` folder) is used only by the checks in `KS32_AppTests`; the app itself has no compiled-in ROM path.
-- The outputs are `build-app\app\KS32_artefacts\Release\Standalone\KS-32.exe` and the bundle folder `build-app\app\KS32_artefacts\Release\VST3\KS-32.vst3`. The build does not install the VST3; to use it in a DAW, copy the `KS-32.vst3` folder to `C:\Program Files\Common Files\VST3` (or a folder the DAW scans). On Linux the outputs are `build-linux-app/app/KS32_artefacts/Release/Standalone/KS-32` and `.../VST3/KS-32.vst3`, and the VST3 folder is `~/.vst3`.
-- Checks: `build-app\app\KS32_AppTests_artefacts\Release\KS32_AppTests.exe` (or `ctest --test-dir build-app -C Release -R app_tests`); on Linux `build-linux-app/app/KS32_AppTests_artefacts/Release/KS32_AppTests`. It checks the ROM folder and the memory file, the host parameters, the state and the memory rules, and loads the built VST3 through JUCE's VST3 host: boot, a note, sound on both channels, the editor, and a second instance given the first's state (it skips that part without the ROMs).
+- The outputs are `build-app\app\KS32_artefacts\Release\Standalone\KS-32.exe` and the bundle folder `build-app\app\KS32_artefacts\Release\VST3\KS-32.vst3`. The build does not install the VST3; to use it in a DAW, copy the `KS-32.vst3` folder to `C:\Program Files\Common Files\VST3` (or a folder the DAW scans). On Linux the outputs are `build-linux-app/app/KS32_artefacts/Release/Standalone/KS-32` and `.../VST3/KS-32.vst3`, and the VST3 folder is `~/.vst3`. On macOS they are `build-mac-app/app/KS32_artefacts/Release/Standalone/KS-32.app` and `.../VST3/KS-32.vst3`, and the VST3 folder is `~/Library/Audio/Plug-Ins/VST3`.
+- **Audio Unit** (macOS, A26): `build-mac-app/app/KS32_artefacts/Release/AU/KS-32.component`. Copy it to `~/Library/Audio/Plug-Ins/Components` and restart the DAW. `auval -v aumu Ks32 Kemu` runs Apple's validation on the installed copy. Everything this guide says about the VST3 holds for the Audio Unit too: the settings, the memory, the state in the project and the parameters.
+- The app icon is in `app/icon/`. The drawings are `KS-32.svg` (128 px and up), `KS-32-64.svg` (64 px) and `KS-32-small.svg` (16 and 32 px). macOS uses `KS-32.icns`, made from all three. Windows gets an icon that JUCE makes from `KS-32.png` and `KS-32-32.png`. After changing a drawing, export the PNGs and the `.icns` again; the build does not do it.
+- Checks: `build-app\app\KS32_AppTests_artefacts\Release\KS32_AppTests.exe` (or `ctest --test-dir build-app -C Release -R app_tests`); on Linux `build-linux-app/app/KS32_AppTests_artefacts/Release/KS32_AppTests`, on macOS the same path under `build-mac-app`. It checks the ROM folder and the memory file, the host parameters, the state and the memory rules, and loads the built VST3 through JUCE's VST3 host: boot, a note, sound on both channels, the editor, and a second instance given the first's state. On macOS it does the same with the built Audio Unit, without installing it (it skips that part without the ROMs).
 
 **JUCE licence.** JUCE is dual-licensed: AGPLv3, or a commercial JUCE licence. A build of this app links JUCE, so giving the app to anyone else is under the AGPLv3's terms unless you hold a commercial JUCE licence. Building and using it yourself needs neither.
 
@@ -38,25 +47,27 @@ The repository's `ks-32` folder holds the ROMs. The app needs six files in one f
 | `ks32/ks32v301upper.bin`, `ks32/ks32v301lower.bin` | The OS v3.01 (in a `ks32` subfolder) |
 | `sq1-u25.bin`, `sq1-u26.bin`, `rom2.u39`, `rom3.u38` | The wave ROMs |
 
-If no folder has been chosen and a folder named `roms` sits beside the app (`KS-32.exe`, or `KS-32` on Linux), as in a dist built with `tools\dist.ps1 -RomFolder` (`tools/dist.sh --rom-folder` on Linux), the app takes it and stores it in the settings, so the VST3 finds it too.
+If no folder has been chosen and a folder named `roms` sits beside the app (`KS-32.exe`, `KS-32` on Linux, `KS-32.app` on macOS), as in a dist built with `tools\dist.ps1 -RomFolder` (`tools/dist.sh --rom-folder` on Linux), the app takes it and stores it in the settings, so the VST3 finds it too.
 
 Otherwise, on the first start no folder is chosen. The display reads `No ROM folder:` / `open Settings`. Click the gear under the "ROM v3.01" and "MIDI" lines on the left, then **Choose folder…** in ROMS. The list marks each file found, missing or wrong size. When all six are good the machine starts, and the firmware boots in real time, as the instrument does: the start-up screens for about two seconds, then `ROM   00` / ` KS Grand Piano` with the Select Sound LED lit. If a file is missing or the wrong size, the display names it (for example `ROM missing:` / `sq1-u26.bin`). With the ROMs good but no audio device open (the machine only runs with one), it reads `No audio device`. Choosing another good folder later restarts the machine and keeps its memory.
 
 ## Where the settings and the memory live
 
-The paths below are Windows'. On Linux, `%APPDATA%\KS-32` is `~/.config/KS-32` and the wrapper's `KS-32.settings` is `~/.config/KS-32.settings`.
+The paths below are Windows'. On Linux, `%APPDATA%\KS-32` is `~/.config/KS-32` and the wrapper's `KS-32.settings` is `~/.config/KS-32.settings`. On macOS they are `~/Library/KS-32` and `~/Library/Application Support/KS-32.settings`.
 
 - **`%APPDATA%\KS-32\settings.xml`**: the ROM folder and the memory file. Each change is saved at once. The Standalone and the VST3 share it.
 - **`%APPDATA%\KS-32\ks32-memory.bin`** (the default; **Change…** on the settings page picks another file): the battery memory, the whole 64 KB RAM, so the firmware's settings, edited sounds and sequences survive a restart. It is loaded at start (a file of the wrong size is reported on the settings page and ignored, and the machine starts cold). It is saved on close and every 60 s, but only once the machine has booted (A11). Each save writes `<file>.tmp` and then replaces the file, so a crash in the middle of a save keeps the old image. **Change…** refuses a file in the ROM folder (`ks32v301lower.bin` is 64 KB too) and one that cannot be written; a save that fails is reported on the settings page (`Memory not saved: <file>`).
 - **Erase memory…** asks first, then writes 64 KB of zeros to the memory file at once and restarts the machine from it: the firmware rebuilds its memory as it boots (A11, ruling R7). If the file cannot be written, nothing is erased, the machine keeps running and the settings page says so.
-- **`%APPDATA%\KS-32\KS-32.settings`**: the Standalone wrapper's own file (JUCE's), with the audio device, buffer size and MIDI inputs.
+- **`%APPDATA%\KS-32\KS-32.settings`**: the Standalone wrapper's own file (JUCE's), with the audio device, buffer size, MIDI inputs and MIDI output.
 - **The VST3 does not write the shared file by itself.** The file above is the Standalone's memory. A VST3 instance keeps its memory in the host's project (next section) and never saves to the file on close or on a timer, so many instances cannot overwrite each other. A new instance starts from the file. **Copy to shared memory…** is the one way a VST3 writes it (see the table below).
 
 ## Audio and MIDI
 
-- **Standalone.** The settings page's AUDIO AND MIDI section is JUCE's device selector: output device, buffer size and MIDI inputs. Enable the keyboard (for example the Q25) there. Under it a line gives the rates ("The KS-32 runs at 29 762 Hz and is resampled to … Hz") and the underrun count since start. The wrapper's own Options menu also stays.
-- **VST3.** The host owns the devices, so that section is hidden. MIDI comes from the host's track, every byte as the MIDI IN jack would receive it, sysex and real-time included (A12). The output is one stereo bus. The plugin saves its state in the host's project (see "VST3: the state in the project"). The sliders, wheels and the Sound value are host parameters.
-- **MIDI out** from the firmware is counted and not sent anywhere. The app reads it only to know which sound is selected.
+- **Standalone.** The settings page's AUDIO AND MIDI section is JUCE's device selector: output device, buffer size, MIDI inputs and the MIDI output. Enable the keyboard (for example the Q25) there. Under it a line gives the rates ("The KS-32 runs at 29 762 Hz and is resampled to … Hz") and the underrun count since start. The wrapper's own Options menu also stays.
+- **VST3.** The host owns the devices, so that section is hidden. MIDI comes from the host's track, every byte as the MIDI IN jack would receive it, sysex and real-time included (A12). When the host bypasses the plugin the machine keeps running and takes MIDI, and the audio is silent (A24). The output is one stereo bus. The plugin saves its state in the host's project (see "VST3: the state in the project"). The sliders, wheels and the Sound value are host parameters.
+- **MIDI out** (A24). What the firmware sends goes to the Standalone's MIDI output device or the VST3's MIDI output, as whole messages at their place in the block: the panel keys, sound picks, Play and Stop, sequences and sysex. Notes arriving on MIDI in are not sent out again (the firmware's "MIDI Loop = OFF"). Each start or restart of the machine sends the firmware's own start-up messages (a few controllers, a pitch bend and a program change on channels 1 and 3), as the instrument does.
+- **Sysex** (A3, A24). Editors and librarians need **System Excl= ON** (System/MIDI, Screen 8, then Up/Yes); a new memory has it OFF. Dumps move at the MIDI wire's speed, about 3 KB a second: all the internal programs (32 647 bytes) take about 10 s each way. A single message over 65 535 bytes is not carried.
+- **DC** (A25). A 5 Hz high-pass on each output removes the small DC offset the chips' arithmetic leaves after a note.
 
 ## VST3: the state in the project
 
@@ -105,7 +116,7 @@ These are OS v3.01's own behaviour (found in Plan 6). The app does not work arou
 
 ## Transport buttons
 
-- **Play** (code 09) makes the firmware send MIDI Start (`FA`), and **Stop/Continue** (code 29) MIDI Stop (`FC`) (A14). With an empty sequence neither changes the display or the LEDs, and MIDI out is not forwarded, so pressing them shows nothing. How Continue is given (a chord or a second press) was not tested.
+- **Play** (code 09) makes the firmware send MIDI Start (`FA`), and **Stop/Continue** (code 29) MIDI Stop (`FC`) (A14). Both go to MIDI out (A24). With an empty sequence neither changes the display or the LEDs. How Continue is given (a chord or a second press) was not tested.
 - **Record** has no code: the hunt found none. It is drawn dimmed, does nothing, and its tooltip says "Not available: code not found".
 
 ## Debug hooks

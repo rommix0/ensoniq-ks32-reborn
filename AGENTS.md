@@ -8,7 +8,8 @@ project is; this file is how to work on it.
 An emulator of the Ensoniq KS-32 synthesizer that runs the instrument's own OS v3.01 from the ROMs in
 `ks-32/` (git-ignored, supplied by the user). Plain C++17 chip cores (68000, ES5505 OTIS, ES5510 ESP, 68681 DUART) make up a KS-32
 machine (`src/ks32`), a real-time engine drives it (`src/app`), and a JUCE 8 app wraps that engine as
-a Standalone and VST3 (`app/`) for Windows x64 (MSVC) and Linux x64 (GCC).
+a Standalone and VST3 (`app/`) for Windows x64 (MSVC), Linux x64 (GCC) and macOS (Apple Clang, with an
+Audio Unit too).
 
 ## Rules that are not negotiable
 
@@ -19,7 +20,7 @@ a Standalone and VST3 (`app/`) for Windows x64 (MSVC) and Linux x64 (GCC).
   `tools/mame_ref/vendor/` holds unmodified MAME sources (BSD-3-Clause) for an optional comparison
   tool only; keep them unmodified and out of the app.
 - **No JUCE, OS calls or file I/O under `src/`.** The cores, the machine and the engine stay plain
-  C++17 and build on every toolchain (MinGW-w64 i686, MSVC x64, GCC x64 on Linux). File I/O belongs in `tools/`,
+  C++17 and build on every toolchain (MinGW-w64 i686, MSVC x64, GCC x64 on Linux, Apple Clang on macOS). File I/O belongs in `tools/`,
   JUCE only in `app/`.
 - **The audio path is real-time safe.** Nothing in `Engine::render` and below may allocate, lock or
   block after the boot. `ens_rt_tests` counts allocations and must report 0.
@@ -42,7 +43,7 @@ cmake --build build
 cmake -S . -B build-msvc -G "Visual Studio 17 2022" -A x64
 cmake --build build-msvc --config Release
 
-# The JUCE app (MSVC x64 only). JUCE is fetched into the build folder; to reuse the local copy
+# The JUCE app (MSVC x64 on Windows). JUCE is fetched into the build folder; to reuse the local copy
 # add -DFETCHCONTENT_SOURCE_DIR_JUCE="<repo>/build-juce/juce-src"
 cmake -S . -B build-app -G "Visual Studio 17 2022" -A x64 -DENS_BUILD_APP=ON
 cmake --build build-app --config Release --target KS32_Standalone KS32_VST3 KS32_AppTests
@@ -60,6 +61,14 @@ cmake --build build-linux-app --target KS32_Standalone KS32_VST3 KS32_AppTests
 tools/dist.sh [--rom-folder ks-32]   # dist/KS-32-<version>-linux
 ```
 
+On macOS (Xcode and CMake; no dist script):
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j 8
+cmake -S . -B build-mac-app -DCMAKE_BUILD_TYPE=Release -DENS_BUILD_APP=ON
+cmake --build build-mac-app -j 8 --target KS32_Standalone KS32_VST3 KS32_AU KS32_AppTests
+```
+
 ## Testing
 
 | What | Command | Notes |
@@ -67,13 +76,13 @@ tools/dist.sh [--rom-folder ks-32]   # dist/KS-32-<version>-linux
 | Core suite | `build\ens_tests.exe`, `build-msvc\Release\ens_tests.exe` | Must pass on **both** toolchains. Firmware tests read `ENS_ROM_DIR` (default `ks-32/`). |
 | Real-time | `build\ens_rt_tests.exe` | Allocations after the boot must be 0. |
 | 68000 suite | `ctest --test-dir build -R m68k_suite` | Needs Tom Harte's tests in `testdata/` (ignored; see `docs/m68k.md`). |
-| App | `build-app\app\KS32_AppTests_artefacts\Release\KS32_AppTests.exe` | ROM folder, memory file, parameters, plugin state, and the built VST3 loaded headlessly. |
+| App | `build-app\app\KS32_AppTests_artefacts\Release\KS32_AppTests.exe` | ROM folder, memory file, parameters, plugin state, and the built VST3 (on macOS the Audio Unit too) loaded headlessly. |
 
 **The reference hashes must not change** unless a change is meant to alter emulation output. They are
 printed, not asserted, so compare them by hand: `ens_tests` prints `boot trace hash d2afd0fed8861cbd`
 and `render hash 2bae46b3acc34cd0`, and
 `ks32emu render tests\data\player_smoke.mid out.wav --roms ks-32` prints `pcm hash a479ba867298cc55`
-on every toolchain (Linux GCC included). If one changes on purpose, say why and update the verification report.
+on every toolchain (Linux GCC and Apple Clang included). If one changes on purpose, say why and update the verification report.
 
 Tests use the tiny registry in `tests/check.h` (`TEST(name) { CHECK(...); CHECK_EQ(a, b); }`). A new
 test file is one line in `ENS_TEST_SOURCES` in `tests/CMakeLists.txt`. For bugs, write the failing test

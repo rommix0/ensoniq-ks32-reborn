@@ -61,6 +61,15 @@ int firstNonZero(const std::vector<float>& v) {
     return -1;
 }
 
+// A sysex of n bytes under the non-commercial id 7D, which the OS ignores.
+std::vector<uint8_t> privateSysex(size_t n) {
+    std::vector<uint8_t> sx(n, 0x00);
+    sx[0] = 0xF0;
+    sx[1] = 0x7D;
+    sx.back() = 0xF7;
+    return sx;
+}
+
 Event button(ks32::Button b, bool down) {
     return {Event::Kind::Button, static_cast<uint8_t>(b), down, 0};
 }
@@ -177,26 +186,33 @@ TEST(engine_chord_reaches_version_screen) {
     CHECK(s.find("3.01") != std::string::npos);
 }
 
-// DECISION A3: the block's MIDI store keeps 1024 bytes; ruling R4: a sysex the note-on ends.
-TEST(engine_midi_overflow_is_counted) {
+// DECISION A3: a sysex longer than the DUART's wire queue (1024) is held and fed as the wire drains: none is
+// dropped, and a note-on after it plays once the wire has carried it (3000 bytes at 3125 bytes/s, about 1 s).
+TEST(engine_long_sysex_is_not_dropped) {
     auto e = bootedEngine();
     if (!e) return;
-    std::vector<uint8_t> flood(3000, 0x00);
-    flood[0] = 0xF0;
-    flood[1] = 0x7D;
-    e->midi(0, flood.data(), static_cast<int>(flood.size()));
-    renderMs(*e, 10);
-    const uint32_t dropped = e->snapshot().midiDropped;
-    std::printf("  dropped: %u\n", static_cast<unsigned>(dropped));
-    CHECK(dropped >= 1976u);
-    std::vector<float> quiet;
-    renderMs(*e, 200, &quiet);
-    CHECK(firstNonZero(quiet) < 0);
+    const auto sx = privateSysex(3000);
+    e->midi(0, sx.data(), static_cast<int>(sx.size()));
     const uint8_t on[] = {0x90, 0x3C, 0x64};
     e->midi(0, on, 3);
     std::vector<float> out;
+    renderMs(*e, 800, &out);
+    CHECK(firstNonZero(out) < 0);  // still on the wire
     renderMs(*e, 1000, &out);
+    std::printf("  dropped: %u, first sound at %d\n", e->snapshot().midiDropped, firstNonZero(out));
+    CHECK_EQ(e->snapshot().midiDropped, 0u);
     CHECK(firstNonZero(out) >= 0);
+}
+
+// DECISION A3: bytes beyond the engine's held store (kMidiHeld) are dropped and counted.
+TEST(engine_midi_overflow_is_counted) {
+    auto e = bootedEngine();
+    if (!e) return;
+    std::vector<uint8_t> flood(Engine::kMidiHeld + 100, 0x00);
+    flood[0] = 0xF0;
+    e->midi(0, flood.data(), static_cast<int>(flood.size()));
+    renderMs(*e, 10);
+    CHECK_EQ(e->snapshot().midiDropped, 100u);
 }
 
 // A full event queue at once: the panel link takes only whole events, and the rest wait.
@@ -313,6 +329,30 @@ TEST(engine_panel_pick_is_not_undone) {
     CHECK_EQ(s.programsSent, 1u);
     CHECK(rowText(s.panel, 0).find("ROM   07") != std::string::npos);
     CHECK_EQ(s.program, 7);
+}
+
+// DECISION A15: a program the host asks for while a sysex crosses MIDI in waits for the sysex's end, so it never
+// cuts into it, and goes out then.
+TEST(engine_select_waits_for_sysex_end) {
+    auto e = bootedEngine();
+    if (!e) return;
+    renderMs(*e, 200);
+    const uint32_t sent = e->snapshot().programsSent;
+    const auto sx = privateSysex(3000);
+    e->midi(0, sx.data(), static_cast<int>(sx.size()));
+    renderMs(*e, 10);  // 1024 bytes on the wire, the rest held
+    e->setProgram(5);
+    renderMs(*e, 100);
+    CHECK_EQ(e->snapshot().programsSent, sent);  // waits: the sysex is still on its way
+    renderMs(*e, 1500);                          // 3000 bytes at 3125 a second
+    CHECK_EQ(e->snapshot().programsSent, sent + 1);
+    CHECK_EQ(e->snapshot().program, 5);
+    // A sysex that never ends (no F7) holds it only while its bytes are on their way.
+    e->midi(0, sx.data(), 100);
+    renderMs(*e, 10);
+    e->setProgram(6);
+    renderMs(*e, 300);
+    CHECK_EQ(e->snapshot().programsSent, sent + 2);
 }
 
 // A18: programSeq counts tracked changes (panel, MIDI in), not the engine's own sends; adoptProgram never sends.
@@ -452,4 +492,123 @@ TEST(engine_set_select_ignores_bad_bytes) {
     CHECK(rowText(s.panel, 0).find("ROM   05") != std::string::npos);
     CHECK(s.notes[0] == 0 && s.notes[1] == 0);
     CHECK(selectOf(s) == (std::vector<uint8_t>{0xC0, 0x05}));
+}
+
+namespace {
+
+struct OutMsg {
+    int offset;
+    std::vector<uint8_t> bytes;
+};
+void collectOut(void* ctx, int offset, const uint8_t* d, int n) {
+    static_cast<std::vector<OutMsg>*>(ctx)->push_back({offset, {d, d + n}});
+}
+
+// System/MIDI, Screen 8: "System Excl= OFF" on a new memory; Up turns it on.
+void sysexOn(Engine& e) {
+    press(e, ks32::Button::SystemMidi);
+    press(e, ks32::Button::Screen8);
+    press(e, ks32::Button::UpYes);
+    CHECK(shown(e.snapshot().panel).find("System Excl= ON") != std::string::npos);
+}
+
+// The sysex the OS sends for "all programs" (message type 02), nybblized: found by sending each type and
+// watching MIDI out (docs/ks32-hardware-interface.md, "MIDI out").
+constexpr uint8_t kAskPrograms[] = {0xF0, 0x0F, 0x06, 0x00, 0x00, 0x00, 0x00, 0x02, 0xF7};
+constexpr size_t kProgramsDump = 32647;
+
+}  // namespace
+
+// DECISION A24: MIDI out reaches the host as whole messages, in order, inside the block.
+TEST(engine_midi_out_whole_messages) {
+    auto e = makeEngine();
+    if (!e) return;
+    std::vector<OutMsg> out;
+    e->setMidiOut(collectOut, &out);
+    renderMs(*e, 3300);
+    // The boot sends its controllers under running status: each comes out with its own status byte.
+    CHECK(!out.empty());
+    bool whole = true, program = false;
+    for (const auto& m : out) {
+        whole &= m.bytes[0] >= 0x80 && m.offset >= 0 && m.offset < kBlock;
+        whole &= m.bytes.size() == ((m.bytes[0] & 0xE0) == 0xC0 ? 2u : 3u);
+        program |= m.bytes == std::vector<uint8_t>{0xC0, 0x00};
+    }
+    CHECK(whole && program);
+
+    out.clear();
+    CHECK(e->post({Event::Kind::Key, 60, true, 100}));
+    renderMs(*e, 100);
+    CHECK(e->post({Event::Kind::Key, 60, false, 100}));
+    renderMs(*e, 100);
+    bool on = false, off = false;
+    for (const auto& m : out) {
+        const bool note = m.bytes.size() == 3 && m.bytes[1] == 60;
+        on |= note && (m.bytes[0] & 0xF0) == 0x90 && m.bytes[2] > 0;
+        off |= note && ((m.bytes[0] & 0xF0) == 0x80 || ((m.bytes[0] & 0xF0) == 0x90 && m.bytes[2] == 0));
+    }
+    CHECK(on && off);
+
+    press(*e, ks32::Button::SelectSound);
+    out.clear();
+    press(*e, ks32::Button::Play);  // DECISION A14: MIDI Start, a real-time byte
+    bool start = false;
+    for (const auto& m : out) start |= m.bytes == std::vector<uint8_t>{0xFA};
+    CHECK(start);
+    press(*e, ks32::Button::StopContinue);
+
+    // Identity Request (MIDI 1.0 universal sysex), answered once System Excl is on.
+    sysexOn(*e);
+    out.clear();
+    const uint8_t ask[] = {0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7};
+    e->midi(0, ask, 6);
+    renderMs(*e, 500);
+    const std::vector<uint8_t> reply = {0xF0, 0x7E, 0x00, 0x06, 0x02, 0x0F, 0x06, 0x00,
+                                        0x00, 0x00, 0x00, 0x00, 0x03, 0x01, 0xF7};
+    CHECK_EQ(out.size(), size_t{1});
+    CHECK(!out.empty() && out[0].bytes == reply);
+}
+
+// DECISION A2, A3, A24: MIDI out is drained as the machine runs, so one host block far longer than the DUART's 256
+// characters (82 ms) loses none of a dump; and the dump goes back in as one message in one block, none dropped.
+TEST(engine_program_dump_out_and_in) {
+    auto e = bootedEngine();
+    if (!e) return;
+    sysexOn(*e);
+    std::vector<OutMsg> out;
+    e->setMidiOut(collectOut, &out);
+    constexpr int kLong = 12 * 48000;  // 12 s in one call: 32 647 characters take 10.4 s
+    e->prepare(48000, kLong);
+    std::vector<float> l(kLong), r(kLong);
+    e->midi(0, kAskPrograms, sizeof kAskPrograms);
+    e->render(l.data(), r.data(), kLong);
+    CHECK_EQ(e->machine().duart().txDropped(ks32::kMidiChannel), 0u);
+    CHECK_EQ(out.size(), size_t{1});
+    if (out.size() != 1) return;
+    const auto dump = out[0].bytes;
+    std::printf("  dump: %zu bytes, ending at output frame %d\n", dump.size(), out[0].offset);
+    CHECK_EQ(dump.size(), kProgramsDump);
+    CHECK(dump.front() == 0xF0 && dump.back() == 0xF7);
+    CHECK(out[0].offset > 10 * 48000);  // where the wire ended it, not the block's start
+
+    out.clear();
+    e->midi(0, dump.data(), static_cast<int>(dump.size()));
+    e->render(l.data(), r.data(), kLong);
+    const app::Snapshot s = e->snapshot();
+    std::printf("  after sending it back: [%s], %zu messages out\n", shown(s.panel).c_str(), out.size());
+    CHECK_EQ(s.midiDropped, 0u);
+    CHECK_EQ(e->machine().duart().overruns(ks32::kMidiChannel), 0u);
+    CHECK(shown(s.panel).find("error") == std::string::npos);
+}
+
+// A host with no rate yet (0 or NaN): silent, no crash.
+TEST(engine_prepare_without_a_rate_is_silent) {
+    auto e = makeEngine();
+    if (!e) return;
+    for (const double rate : {0.0, std::nan("")}) {
+        e->prepare(rate, kBlock);
+        std::vector<float> l(kBlock, 1.0f), r(kBlock, 1.0f);
+        e->render(l.data(), r.data(), kBlock);
+        CHECK(firstNonZero(l) < 0 && firstNonZero(r) < 0);
+    }
 }

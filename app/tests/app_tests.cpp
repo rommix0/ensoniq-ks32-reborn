@@ -1,11 +1,12 @@
 // KS-32 app checks: checkRomFolder on a temp folder of dummy files the right size (never ROM
-// content), the memory file's load and save, the processor's memory-file guards, and (ruling R8) the built KS-32.vst3 loaded,
-// played and its editor opened through JUCE's own VST3 host, as a DAW would. On the real ROMs: the
+// content), the memory file's load and save, the processor's memory-file guards, and (ruling R8) the built KS-32.vst3
+// (and KS-32.component on macOS) loaded, played and its editor opened through JUCE's own hosts, as a DAW would. On the real ROMs: the
 // sound follow (A18), the plugin state and the memory per format (A20-A23).
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <thread>
@@ -16,6 +17,10 @@
 #include "../source/RomFolder.h"
 #include "app/analog_map.h"
 #include "ks32/panel.h"
+
+#if JUCE_MAC
+const char* registerBuiltAudioUnit(const char* bundlePath);  // au_register.cpp
+#endif
 
 namespace {
 
@@ -590,23 +595,91 @@ void romsBesideApp(const juce::File& dir) {
     beside.deleteRecursively();
 }
 
+// midi_out (A24): the firmware's MIDI out leaves processBlock as whole messages at their place in the block; the
+// input is not echoed, bypassed or with no machine either.
+void midiOut(const juce::File& dir) {
+    if (!realRoms(dir)) return;
+    Ks32Processor p;
+    if (!p.engine()) return;
+    p.prepareToPlay(48000, 480);
+    run(p, 3400);
+    juce::AudioBuffer<float> buf(2, 480);
+    bool on = false, off = false, echoed = false, inside = true;
+    const auto blocks = [&](int count, bool bypassed) {
+        for (int i = 0; i < count; ++i) {
+            juce::MidiBuffer m;
+            if (i == 0) m.addEvent(juce::MidiMessage::controllerEvent(1, 0x50, 0x11), 0);  // an undefined CC
+            bypassed ? p.processBlockBypassed(buf, m) : p.processBlock(buf, m);
+            for (const auto e : m) {
+                const auto msg = e.getMessage();
+                on |= msg.isNoteOn() && msg.getNoteNumber() == 60;
+                off |= msg.isNoteOff() && msg.getNoteNumber() == 60;
+                echoed |= msg.isController() && msg.getControllerNumber() == 0x50;
+                inside &= e.samplePosition >= 0 && e.samplePosition < 480;
+            }
+            if (bypassed) CHECK(buf.getMagnitude(0, 480) == 0.0f);
+        }
+    };
+    p.engine()->post({ens::app::Event::Kind::Key, 60, true, 100});
+    blocks(20, false);
+    CHECK(p.producesMidi() && on && !off);
+    p.engine()->post({ens::app::Event::Kind::Key, 60, false, 100});
+    blocks(20, true);  // released while bypassed: the machine still runs, so no note hangs downstream
+    CHECK(off && !echoed && inside);
+
+    const auto empty = dir.getChildFile("no-roms");
+    empty.createDirectory();
+    AppSettings().setRomFolder(empty);
+    Ks32Processor none;
+    CHECK(none.engine() == nullptr);
+    none.prepareToPlay(48000, 480);
+    juce::MidiBuffer m;
+    m.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+    none.processBlock(buf, m);
+    CHECK(m.isEmpty());
+}
+
+// dc_blocked (A25): after a note the machine's own output sits about -12 and -14 LSB below 0; the host's does not.
+void dcBlocked(const juce::File& dir) {
+    if (!realRoms(dir)) return;
+    Ks32Processor p;
+    if (!p.engine()) return;
+    p.prepareToPlay(48000, 480);
+    run(p, 3400);
+    juce::MidiBuffer on, off;
+    on.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+    off.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+    run(p, 500, on);
+    run(p, 10000, off);
+    juce::AudioBuffer<float> buf(2, 480);
+    double sum[2] = {0, 0};
+    for (int b = 0; b < 100; ++b) {
+        juce::MidiBuffer none;
+        p.processBlock(buf, none);
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < 480; ++i) sum[c] += buf.getSample(c, i);
+    }
+    const double lsb[2] = {sum[0] / 48000 * 32768, sum[1] / 48000 * 32768};
+    std::printf("  mean after the tail: %.3f %.3f LSB\n", lsb[0], lsb[1]);
+    CHECK(std::abs(lsb[0]) < 0.25 && std::abs(lsb[1]) < 0.25);
+}
+
 // Ruling R8: KS32_SETTINGS_DIR points the plugin at a temp settings file naming the ROM folder,
 // so neither the user's settings nor their memory file is touched.
-void vst3(const juce::File& dir) {
-    const juce::File bundle(KS32_VST3_PATH), roms(KS32_ROM_DIR);
-    if (!bundle.exists() || !roms.getChildFile("sq1-u25.bin").existsAsFile()) {
-        std::printf("  skip: VST3 or ROMs not found\n");
+void hosted(const char* kind, juce::AudioPluginFormat& format, const juce::String& id, const juce::File& dir) {
+    const juce::File roms(KS32_ROM_DIR);
+    if (!roms.getChildFile("sq1-u25.bin").existsAsFile()) {
+        std::printf("  skip %s: ROMs not found\n", kind);
         return;
     }
     setSettingsDir(dir);  // the plugin DLL reads this process's
     AppSettings().setRomFolder(roms);                                    // environment, so it lands here too
 
     const auto shared = dir.getChildFile("ks32-memory.bin");
-    const auto before = fileBytes(shared);  // A22: a VST3 instance never writes the shared file
+    const auto before = fileBytes(shared);  // A22: a plugin instance never writes the shared file
 
-    juce::VST3PluginFormat format;
     juce::OwnedArray<juce::PluginDescription> types;
-    format.findAllTypesForFile(types, bundle.getFullPathName());
+    format.findAllTypesForFile(types, id);
     CHECK(types.size() == 1);
     if (types.isEmpty()) return;
     CHECK(types[0]->name == "KS-32" && types[0]->isInstrument);
@@ -624,28 +697,33 @@ void vst3(const juce::File& dir) {
     plugin->prepareToPlay(kRate, kBlock);
 
     juce::AudioBuffer<float> buf(2, kBlock);
-    juce::MidiBuffer midi;
+    juce::MidiBuffer midi, out;  // out: what the plugin sent (A24)
     const auto play = [&](int ms, float* peakL, float* peakR) {
         for (int b = 0; b < ms / 10; ++b) {
             buf.clear();
             plugin->processBlock(buf, midi);
+            for (const auto m : midi) out.addEvent(m.getMessage(), 0);
             midi.clear();
             if (peakL) *peakL = std::max(*peakL, buf.getMagnitude(0, 0, kBlock));
             if (peakR) *peakR = std::max(*peakR, buf.getMagnitude(1, 0, kBlock));
         }
     };
     play(3300, nullptr, nullptr);  // the boot: kBootMs 3200 plus a margin
+    bool program = false;  // the boot sends C0 00, which reaches the host through the plugin's MIDI output
+    for (const auto m : out) program |= m.getMessage().isProgramChange() || m.getMessage().isController();
+    std::printf("  %s MIDI out during the boot: %d messages\n", kind, out.getNumEvents());
+    CHECK(plugin->producesMidi() && program);
     midi.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8) 100), 0);
     float l = 0, r = 0;
     play(1000, &l, &r);
-    std::printf("  VST3 note peak: %.4f %.4f\n", l, r);
+    std::printf("  %s note peak: %.4f %.4f\n", kind, l, r);
     CHECK(l > 0.001f && r > 0.001f);
 
-    // The host-side editor makes the plugin's IPlugView, which builds the panel editor (A13 size).
+    // The host-side editor opens the plugin's own view, which builds the panel editor (A13 size).
     std::unique_ptr<juce::AudioProcessorEditor> ed(plugin->createEditorAndMakeActive());
     CHECK(ed != nullptr);
     if (ed) {
-        std::printf("  VST3 editor: %d x %d\n", ed->getWidth(), ed->getHeight());
+        std::printf("  %s editor: %d x %d\n", kind, ed->getWidth(), ed->getHeight());
         CHECK(ed->getWidth() >= 1020 && ed->getHeight() >= 360);
     }
     ed.reset();
@@ -664,17 +742,38 @@ void vst3(const juce::File& dir) {
     plugin->prepareToPlay(kRate, kBlock);
     plugin->setStateInformation(s.getData(), static_cast<int>(s.getSize()));
     play(3800, nullptr, nullptr);
-    std::printf("  VST3 restored sound: %d\n", soundOf(*plugin));
+    std::printf("  %s restored sound: %d\n", kind, soundOf(*plugin));
     CHECK(soundOf(*plugin) == 55);
     plugin->releaseResources();
     plugin.reset();
     CHECK(fileBytes(shared) == before);
 }
 
+void vst3(const juce::File& dir) {
+    const juce::File bundle(KS32_VST3_PATH);
+    if (!bundle.exists()) {
+        std::printf("  skip: VST3 not found\n");
+        return;
+    }
+    juce::VST3PluginFormat format;
+    hosted("VST3", format, bundle.getFullPathName(), dir);
+}
+
+#if JUCE_MAC
+// DECISION A26: the built Audio Unit, registered with this process only.
+void audioUnit(const juce::File& dir) {
+    const char* id = registerBuiltAudioUnit(KS32_AU_PATH);
+    CHECK(id != nullptr);
+    if (!id) return;
+    juce::AudioUnitPluginFormat format;
+    hosted("AU", format, id, dir);
+}
+#endif
+
 }  // namespace
 
 int main() {
-    juce::ScopedJuceInitialiser_GUI gui;  // the VST3 host and editor need the message manager
+    juce::ScopedJuceInitialiser_GUI gui;  // the plugin hosts and editors need the message manager
     const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
                          .getNonexistentChildFile("ks32_app_tests", "", false);
     romFolder(dir.getChildFile("roms"));
@@ -692,7 +791,12 @@ int main() {
     standaloneNoRam(dir.getChildFile("standalone"));
     romsBesideApp(dir.getChildFile("beside"));
     stateThreads(dir.getChildFile("threads"));
+    midiOut(dir.getChildFile("midi-out"));
+    dcBlocked(dir.getChildFile("dc"));
     vst3(dir.getChildFile("vst3"));
+#if JUCE_MAC
+    audioUnit(dir.getChildFile("au"));
+#endif
     dir.deleteRecursively();
     std::printf(failures == 0 ? "app_tests: all passed\n" : "app_tests: %d failed\n", failures);
     return failures == 0 ? 0 : 1;

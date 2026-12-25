@@ -106,7 +106,7 @@ These need a person, a DAW, the Q25 or ears. D1 to D8 are in FL Studio or Cakewa
 - **A saved selection loaded into a running Standalone** ("Load a saved state...") whose program number the machine is already on (INT 00 against ROM 00, say) is not sent: only the boot's end sends a selection whose number matches (A15, A23).
 - **Prog Change= OFF** stops the restore and the Sound parameter (documented).
 - **CPU**: each instance is a whole KS-32.
-- **MIDI out** is still counted and not sent anywhere.
+- **MIDI out** is still counted and not sent anywhere. (Done 2026-12-23: A24; see the addendum.)
 - The Plan 7 open items not named above stand.
 
 ## User acceptance
@@ -128,3 +128,32 @@ $rom = "C:\Users\abart\Desktop\Ensoniq KS-32\ks-32"
 cmake --build build-app --config Release --target KS32_Standalone KS32_VST3 KS32_AppTests
 .\build-app\app\KS32_AppTests_artefacts\Release\KS32_AppTests.exe   # app_tests: all passed, with the VST3 lines
 ```
+
+## Addendum 2026-12-23: MIDI out, long sysex and the DC blocker (A3, A24, A25)
+
+Run on macOS arm64 (Apple Clang), Release. **Not run on MSVC, MinGW or Linux GCC**: those are open.
+
+| Check | Result |
+|---|---|
+| `ens_tests` | 394 passed, 0 failed; boot trace d2afd0fed8861cbd, render 2bae46b3acc34cd0 (unchanged) |
+| `ens_rt_tests` | 3 passed, allocations 0, with a dump going out and a 3000-byte sysex coming in |
+| `ks32emu render` smoke | pcm hash a479ba867298cc55 (unchanged) |
+| `KS32_AppTests` | all passed, with `midiOut`, `dcBlocked` and the built VST3's MIDI out |
+
+User to run:
+- Standalone: pick a MIDI output on the gear page; the on-screen keys play an external synth or show in a MIDI monitor.
+- VST3 in a DAW: record the KS-32's MIDI output on another track.
+- A sysex librarian: request a dump with System Excl= ON, and send it back.
+
+## Addendum 2026-12-24: Audio Unit (A26)
+
+Run on macOS arm64, Release. The Audio Unit is built on macOS only; the change was not built on Windows or Linux.
+
+| Check | Result |
+|---|---|
+| `KS32_AppTests` | all passed; the built Audio Unit gives the VST3's figures: 29 MIDI messages in the boot, note peak 0.1600 / 0.1779, editor 1360 x 480, sound 55 restored |
+| `auval -v aumu Ks32 Kemu` | AU VALIDATION SUCCEEDED (a temporary installed copy, with `KS32_SETTINGS_DIR` set) |
+
+User to run:
+- Logic Pro or another Audio Unit host: add KS-32 to a software instrument track, play it, save and reopen the project.
+- MIDI out from the Audio Unit in a host that takes it.
