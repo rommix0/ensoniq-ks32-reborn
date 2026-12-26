@@ -16,7 +16,7 @@ endif()
 
 juce_add_plugin(KS32
   PRODUCT_NAME "KS-32"
-  VERSION 0.7.0
+  VERSION 0.8.0
   BUNDLE_ID com.ks32emulator.ks32
   COMPANY_NAME "KS-32 Emulator"
   PLUGIN_MANUFACTURER_CODE Kemu
@@ -53,7 +53,7 @@ endif()
 # The checks that need JUCE but no window of their own: the ROM folder, the memory file and the
 # processor's memory-file guards (dummy files only), and the built VST3 (and Audio Unit) loaded
 # through JUCE's own hosts (ruling R8; needs the ROMs). The processor is compiled in as a plain class (no wrapper).
-juce_add_console_app(KS32_AppTests PRODUCT_NAME "KS32_AppTests" VERSION 0.7.0)
+juce_add_console_app(KS32_AppTests PRODUCT_NAME "KS32_AppTests" VERSION 0.8.0)
 target_sources(KS32_AppTests PRIVATE
   tests/app_tests.cpp source/RomFolder.cpp source/MemoryFile.cpp source/AppSettings.cpp
   source/Processor.cpp source/PanelEditor.cpp source/SettingsPage.cpp)
