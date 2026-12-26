@@ -100,18 +100,19 @@ labels, which the app uses.
 | Button | Code | Label | Source |
 |---|---|---|---|
 | 0 | 25 | Internal | [M] [A] |
-| 1 | 15 | ROM A | [M] [A] |
-| 2 | 05 | ROM B | [M] [A] |
-| 3 | 37 | Card A | [M] [A] |
-| 4 | 07 | Card B | [M] [A] |
+| 1 | 15 | ROM | photo (manual: ROM A) |
+| 2 | 05 | Card A | photo (manual: ROM B) |
+| 3 | 37 | Card B | photo (manual: Card A) |
+| 4 | 07 | — | photo (manual: Card B) |
 | 5 | 0F | — | [M] [A] |
 | 6 | 17 | — | [M] [A] |
 | 7 | 27 | — | [M] [A] |
 | 8 | 1F | Drums | [M] [A] |
 | 9 | 2F | Drums | [M] [A] |
 
-In Select Sound, from ROM 55, Bank n gives ROM n5, and Banks 8 and 9 give DRUM sounds [F]. The photo
-seems to read the labels of Banks 1–3 differently ("ROM", "Card A", "Card B"); Figure 2's are used.
+In Select Sound, from ROM 55, Bank n gives ROM n5, and Banks 8 and 9 give DRUM sounds [F]. The
+labels of Banks 1–4 are those of a photographed unit, which the app uses;
+Figure 2 has ROM A, ROM B, Card A and Card B there (decision A27).
 
 ### Screen row (10 buttons, numbered 0–9)
 

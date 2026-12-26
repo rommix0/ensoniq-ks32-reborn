@@ -1,5 +1,6 @@
 #include "PanelEditor.h"
 
+#include "LcdFont.h"
 #include "Processor.h"
 #include "SettingsPage.h"
 #include "app/panel_layout.h"
@@ -17,12 +18,17 @@ namespace {
 
 // The artboard's colours.
 const juce::Colour kBack{0xff0d0d0e}, kPanel{0xff1f2023}, kGroove{0xff08080a}, kLower{0xff141416},
-    kWheelBox{0xff1b1c1f}, kEdge{0xff2a2b2e}, kLcd{0xffffb347}, kLcdBack{0xff050403}, kStrip{0xff5fb3a1},
+    kWheelBox{0xff1b1c1f}, kEdge{0xff2a2b2e}, kStrip{0xff5fb3a1},
     kRule{0xff8b8e94}, kButton{0xff3b3d42}, kButtonEdge{0xff55585e}, kButtonShade{0xff26272a},
-    kButtonDown{0xff303236}, kLedOn{0xffff4a3d}, kLedOff{0xff4a2522}, kText{0xffc9cbcf}, kBright{0xffe6e7ea},
+    kButtonDown{0xff303236}, kText{0xffc9cbcf}, kBright{0xffe6e7ea},
     kDim{0xffa7aab0}, kFocus{0xff9fd4c7}, kTrackEdge{0xff2c2e32}, kCap{0xff4a4c51}, kCapEdge{0xff6a6d73},
     kWhite{0xffecebe6}, kWhiteEdge{0xff9a9993}, kBlack{0xff1a1a1c}, kBlackShade{0xff2e2f33},
     kRidge{0xff2b2c30}, kRidgeLine{0xff38393e}, kWheelEdge{0xff4a4c51};
+// The display, sampled from a photo of the instrument: the lit dots, the window
+// behind them and the bezel around it. DECISION A7.
+const juce::Colour kLcd{0xffabd83d}, kLcdBack{0xff4f503a}, kLcdBezel{0xff1e1e1c};
+// The LEDs, yellow-green in the same photo. DECISION A27.
+const juce::Colour kLedOn{0xffb8f03a}, kLedOff{0xff363d24};
 // The model decal: the mark's silver and its line's green.
 const juce::Colour kDecal{0xffd3d5d8}, kDecalGreen{0xff7fae86};
 
@@ -292,9 +298,14 @@ public:
         m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this));
     }
     void paint(juce::Graphics& g) override {
-        box(g, getLocalBounds().toFloat(), kLcdBack, kEdge, 6.0f, 2.0f);
-        // The text area inside the artboard's 2 + 14 / 18 border and padding: rows 36 high.
-        const float x0 = 20, y0 = 16, cell = (getWidth() - 40) / 16.0f, rowH = 36;
+        box(g, getLocalBounds().toFloat(), kLcdBezel, kEdge, 6.0f, 2.0f);
+        // Proportions from the photo: dots a little taller than wide, 6 x 8 of them a cell (one blank
+        // between characters and rows), and the lit window inset in the bezel.
+        constexpr float dotW = 2.8f, dotH = 3.45f, cell = dotW * 6, rowH = dotH * 8;
+        const auto text = getLocalBounds().toFloat().withSizeKeepingCentre(cell * 16 - dotW, rowH * 2 - dotH);
+        const float x0 = text.getX(), y0 = text.getY();
+        g.setColour(kLcdBack);
+        g.fillRect(text.expanded(6.0f, 5.0f));
         const auto err = ed_.romError();
         const auto& p = ed_.snap().panel;
         g.setColour(kLcd);
@@ -320,16 +331,11 @@ public:
                                juce::Justification::centred, false);
                 } else if (!off && code >= 0x20 && code <= 0x7E) {
                     // DECISION A7: 0x20-0x7E as ASCII; 0x00-0x1F and 0x7F blank (the overlay shows them).
-                    // Monospaced so every character fits its cell: drawText drops a glyph wider than
-                    // the cell, which a proportional fallback for a missing Consolas did to capitals.
-#if JUCE_WINDOWS
-                    static const juce::String mono("Consolas");
-#else
-                    static const juce::String mono(juce::Font::getDefaultMonospacedFontName());
-#endif
-                    g.setFont(juce::Font(juce::FontOptions(mono, 32.0f, juce::Font::plain)));
-                    g.drawText(juce::String::charToString(static_cast<juce::juce_wchar>(code)), r,
-                               juce::Justification::centred, false);
+                    const auto& glyph = kLcdFont[code - 0x20];
+                    for (int x = 0; x < 5; ++x)
+                        for (int y = 0; y < 7; ++y)
+                            if ((glyph[x] >> y) & 1)
+                                g.fillRect(r.getX() + x * dotW, r.getY() + y * dotH, dotW * 0.92f, dotH * 0.92f);
                 }
             }
         }
