@@ -129,6 +129,6 @@ Two environment variables, read when the app starts. Neither is needed for norma
 ## Open items
 
 - **Transport codes (A14).** Record is not found. Play and Stop/Continue are named from the MIDI bytes they send and the panel's labels (Medium confidence), and Continue is untested.
-- **Display glyphs (A7).** Codes 0x00 to 0x1F and 0x7F have no known glyphs, so they are drawn blank. Show display codes shows them in hex, so their meaning can be found by watching. The firmware also defines one custom character at boot (`93`, which looks like a note), and which code it is was not found.
+- **Display glyphs (A7).** The display is drawn as the 5 x 7 dot, yellow-green LCD of a photographed KS-32. Codes 0x00 to 0x1F and 0x7F have no known glyphs, so they are drawn blank. Show display codes shows them in hex, so their meaning can be found by watching. The firmware also defines one custom character at boot (`93`, which looks like a note), and which code it is was not found.
 - **Blink rate (A8).** 2 Hz at 50 % duty for blinking cells and LEDs, a choice, not a measurement.
 - The full list, with what is left for the user's acceptance pass, is in `docs/verification-plan7.md`.

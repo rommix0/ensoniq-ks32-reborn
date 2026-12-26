@@ -917,9 +917,10 @@ Machine-level choices (`src/ks32/machine.{h,cpp}`, Plan 6). Task 2 made them pro
 
 ## A7: Display glyphs
 - Options: for the display codes 0x00-0x1F and 0x7F, which have no known glyphs (Medium confidence that they are characters, interface doc line 309): (a) guess glyphs; (b) draw them blank and show their codes on demand.
-- Choice: (b). Codes 0x20-0x7E are drawn as ASCII in a monospaced font (Consolas on Windows, JUCE's default monospaced font elsewhere, e.g. DejaVu Sans Mono on Linux: a proportional fallback for a missing Consolas has capitals wider than a cell, which `drawText` drops), one per cell of the 2 x 16 grid; 0x00-0x1F and 0x7F are drawn blank. The display's right-click menu has a "View" section with "Show display codes", which toggles a hex overlay: every cell shows its code as two hex digits, so the meaning of the unknown codes can be found by watching.
+- Choice: (b). Codes 0x20-0x7E are drawn as ASCII in 5 x 7 dots (`app/source/LcdFont.h`), one per cell of the 2 x 16 grid, yellow-green on an olive window in a black bezel (since 2026-12-25; before that an amber system font); 0x00-0x1F and 0x7F are drawn blank. The display's right-click menu has a "View" section with "Show display codes", which toggles a hex overlay: every cell shows its code as two hex digits, so the meaning of the unknown codes can be found by watching.
 - Evidence: design section 6.3. The play screen ("ROM   00" / " KS Grand Piano") draws as the artboard shows (checked on a snapshot of the Standalone, `KS32_SNAPSHOT`).
-- Confidence: High for 0x20-0x7E; Low for the rest, which is why they are blank.
+- Evidence for the look: a photo of a KS-32 showing the same play screen (a third-party picture, not kept in the repository). The colours and the window, cell and dot proportions are measured from it, in one exposure, so the colours are approximate; the window is drawn slightly larger in the bezel to keep the text readable at the default window size. The photo shows only the characters of "ROM 00 KS Grand Piano"; the other shapes are the usual character-LCD ones.
+- Confidence: High that 0x20-0x7E are ASCII, Medium for the exact dots of characters not in the photo; Low for the rest, which is why they are blank.
 - Status: settled, Plan 7 Task 6. `// DECISION A7` at `DisplayPart::paint` (`app/source/PanelEditor.cpp`). The menu is on the display, not a menu bar: the stock Standalone wrapper has no menu bar, and the VST3 has none of its own.
 
 ## A8: Blink
@@ -1056,3 +1057,10 @@ Machine-level choices (`src/ks32/machine.{h,cpp}`, Plan 6). Task 2 made them pro
 - Evidence: app_tests `audioUnit` hosts the built bundle through JUCE's Audio Unit host as `vst3` does: boot, MIDI out, a note, the editor, the state into a second instance, the shared file untouched. The figures equal the VST3's. The test registers the bundle with its own process under the subtype `KsTt`, so nothing is installed and an installed copy is not tested by mistake. `auval`: see the addendum in `docs/verification-plan8.md`.
 - Confidence: High for loading, sound and state. What Logic and other hosts do with its MIDI out is a user check.
 - Status: settled. `// DECISION A26` at `audioUnit` (`app/tests/app_tests.cpp`); the format is in `app/CMakeLists.txt`.
+
+## A27: LED colour and bank labels
+- Options: (a) the artboard's red LEDs and the manual's bank labels (Internal, ROM A, ROM B, Card A, Card B); (b) what a photographed unit shows.
+- Choice: (b), since 2026-12-25, the user's ruling. All 15 LEDs are yellow-green when lit. Banks 0-3 are labelled Internal, ROM, Card A, Card B, and Bank 4 has no label. Only the print changes: the button codes and what the firmware does with them are the same.
+- Evidence: the same photo as A7 (not kept in the repository). It shows Select Sound lit and Edit Sound unlit; the other LEDs are taken to be the same part. The unlit colour is a choice: a dark olive instead of the photo's grey lens. The shade is approximate (the lit LED is overexposed).
+- Confidence: High for the labels; Medium for the LEDs not in the photo.
+- Status: settled. `// DECISION A27` at the bank labels (`src/app/panel_layout.cpp`) and `kLedOn` (`app/source/PanelEditor.cpp`).
