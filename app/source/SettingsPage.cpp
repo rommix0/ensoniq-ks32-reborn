@@ -151,7 +151,7 @@ int SettingsPage::layout() {
     memField_.setBounds(fx, y, w - 132 - cw - 12, kRow);
     changeMem_.setBounds(x + w - cw, y, cw, kRow);
     y += kRow + 8;
-    memNoteArea_ = {fx, y, w - 132, memNote_.isEmpty() ? 16 : 34};
+    memNoteArea_ = {fx, y, w - 132, memNote_.isEmpty() && proc_.settings().memoryFile().existsAsFile() ? 16 : 34};
     y += memNoteArea_.getHeight() + 8;
     erase_.setBounds(fx, y, 140, kRow);
     copy_.setBounds(fx + 140 + 12, y, 190, kRow);
@@ -227,7 +227,13 @@ void SettingsPage::paint(juce::Graphics& g) {
                    : "This instance's memory is saved in the project. New instances start from the shared memory "
                      "file.",
                note.removeFromTop(16), juce::Justification::centredLeft, true);
-    if (memNote_.isNotEmpty()) {
+    if (memNote_.isEmpty() && !proc_.settings().memoryFile().existsAsFile()) {
+        // A missing file is normal, not an error: the path above would otherwise look like one the user must supply.
+        g.drawText(proc_.memoryMode() == MemoryMode::File
+                       ? "This file does not exist yet, and you do not need to supply it: the app creates it."
+                       : "This file does not exist yet, and none is needed: the machine starts with a blank memory.",
+                   note.withTrimmedTop(2), juce::Justification::centredLeft, true);
+    } else if (memNote_.isNotEmpty()) {
         g.setColour(kBad);
         g.drawText(memNote_, note.withTrimmedTop(2), juce::Justification::centredLeft, true);
     }

@@ -24,9 +24,9 @@ const juce::Colour kBack{0xff0d0d0e}, kPanel{0xff1f2023}, kGroove{0xff08080a}, k
     kDim{0xffa7aab0}, kFocus{0xff9fd4c7}, kTrackEdge{0xff2c2e32}, kCap{0xff4a4c51}, kCapEdge{0xff6a6d73},
     kWhite{0xffecebe6}, kWhiteEdge{0xff9a9993}, kBlack{0xff1a1a1c}, kBlackShade{0xff2e2f33},
     kRidge{0xff2b2c30}, kRidgeLine{0xff38393e}, kWheelEdge{0xff4a4c51};
-// The display, sampled from a photo of the instrument: the lit dots, the window
-// behind them and the bezel around it. DECISION A7.
-const juce::Colour kLcd{0xffabd83d}, kLcdBack{0xff4f503a}, kLcdBezel{0xff1e1e1c};
+// The display: the lit dots at their brightest in a photo of the instrument, the window behind them
+// (darker than in the photo, for contrast) and the bezel around it. DECISION A7.
+const juce::Colour kLcd{0xffcdf368}, kLcdBack{0xff1f2216}, kLcdBezel{0xff1e1e1c};
 // The LEDs, yellow-green in the same photo. DECISION A27.
 const juce::Colour kLedOn{0xffb8f03a}, kLedOff{0xff363d24};
 // The model decal: the mark's silver and its line's green.

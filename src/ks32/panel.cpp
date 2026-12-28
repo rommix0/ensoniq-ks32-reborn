@@ -113,6 +113,8 @@ void Panel::run(uint8_t cmd, uint8_t param) {
             else ++s_.unknown;
             break;
         case 0x90:  // characters written from here on blink ...
+            // DECISION K7: ... and only they do. The firmware moves the edit field without redrawing the old one.
+            s_.blink = 0;
             blinkOn_ = true;
             break;
         case 0x91:  // ... until here

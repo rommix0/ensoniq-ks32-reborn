@@ -113,6 +113,19 @@ TEST(panel_blink_bracket) {
     CHECK_EQ(p.state().blink, 0x0000A000u);
 }
 
+// 0x90 starts a new edit field and ends the old one's mark: moving the field on a page sends only
+// 87 pp 88 00 90 <value> 91, with nothing for the field it leaves (Master Tune / Global Bend).
+TEST(panel_one_field_marked) {
+    Panel p;
+    feed(p, {0x87, 0x0D, 0x88, 0x00, 0x90});
+    feed(p, "+00");
+    feed(p, {0x91, 0x87, 0x1D, 0x88, 0x00, 0x90, 0x95, 0x03});
+    feed(p, "02");
+    feed(p, {0x91});
+    CHECK_EQ(p.state().blink, 0x60000000u);  // positions 29-30 only
+    CHECK(rowText(p.state(), 0) == "             +00");  // the text stays
+}
+
 // Commands whose effect is not known: they take their observed parameter bytes and change
 // nothing (0x93's nine bytes and the one-byte parameters are not written as text).
 TEST(panel_commands_without_visible_effect) {
