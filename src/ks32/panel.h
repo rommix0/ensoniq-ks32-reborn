@@ -60,7 +60,7 @@ inline constexpr ButtonName kButtons[] = {
 // Plain data, so the audio thread can copy it without allocating.
 struct PanelState {
     std::array<std::array<char, kPanelCols>, kPanelRows> rows{};  // character codes (0x00-0x7F)
-    uint32_t blink = 0;             // bit p: position p (row * 16 + column) written inside 0x90 ... 0x91
+    uint32_t blink = 0;             // bit p: position p (row * 16 + column) written inside the last 0x90 ... 0x91
     std::array<Led, kPanelLeds> leds{};  // by LED number, the parameter of 0x8D/0x8E/0x8F
     uint32_t unknown = 0;           // command bytes outside the decoded table and out-of-range parameters
 };

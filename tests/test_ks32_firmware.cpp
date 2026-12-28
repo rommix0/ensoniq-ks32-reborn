@@ -208,6 +208,28 @@ TEST(ks32_firmware_version_screen) {
     CHECK(s.find("3.01") != std::string::npos);
 }
 
+// K7: Right moves the edit field on a page: the old field loses its mark, and Up/Yes changes the new one.
+TEST(ks32_firmware_one_edit_field) {
+    PanelRig& r = panelKs32();
+    if (!r.m) return;
+    press(*r.m, Button::SelectSound);
+    press(*r.m, Button::SystemMidi);
+    press(*r.m, Button::Screen4);
+    CHECK(rowText(r.m->panel(), 0) == "Base Channel= 01");
+    CHECK_EQ(r.m->panel().blink, 0x0000C000u);
+    press(*r.m, Button::Left);
+    CHECK(rowText(r.m->panel(), 1) == "Status = BOTH   ");
+    CHECK_EQ(r.m->panel().blink, 0x3E000000u);
+    press(*r.m, Button::Right);
+    CHECK_EQ(r.m->panel().blink, 0x0000C000u);
+    press(*r.m, Button::UpYes);
+    CHECK(rowText(r.m->panel(), 0) == "Base Channel= 02");
+    CHECK_EQ(r.m->panel().blink, 0x0000C000u);
+    press(*r.m, Button::DownNo);
+    press(*r.m, Button::Screen0);  // System/MIDI reopens its last page: leave it on the first
+    press(*r.m, Button::SelectSound);
+}
+
 // Bank 9 released before Screen 1: no combination, so the firmware sees the release.
 TEST(ks32_firmware_release_ends_the_hold) {
     PanelRig& r = panelKs32();
