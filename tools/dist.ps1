@@ -19,6 +19,9 @@ if (-not (Test-Path build-dist\CMakeCache.txt)) {
     & cmake @cfg
     if ($LASTEXITCODE) { throw 'configure failed' }
 }
+# JUCE remakes the exe's version resource only when the icon changes, so a new version needs it gone.
+$rc = 'build-dist\app\KS32_artefacts\JuceLibraryCode\KS32_resources.rc'
+if (Test-Path $rc) { Remove-Item $rc }
 & cmake --build build-dist --config Release --target KS32_Standalone KS32_VST3
 if ($LASTEXITCODE) { throw 'build failed' }
 
