@@ -217,16 +217,37 @@ TEST(ks32_firmware_one_edit_field) {
     press(*r.m, Button::Screen4);
     CHECK(rowText(r.m->panel(), 0) == "Base Channel= 01");
     CHECK_EQ(r.m->panel().blink, 0x0000C000u);
-    press(*r.m, Button::Left);
+    press(*r.m, Button::Right);
     CHECK(rowText(r.m->panel(), 1) == "Status = BOTH   ");
     CHECK_EQ(r.m->panel().blink, 0x3E000000u);
-    press(*r.m, Button::Right);
+    press(*r.m, Button::Left);
     CHECK_EQ(r.m->panel().blink, 0x0000C000u);
     press(*r.m, Button::UpYes);
     CHECK(rowText(r.m->panel(), 0) == "Base Channel= 02");
     CHECK_EQ(r.m->panel().blink, 0x0000C000u);
     press(*r.m, Button::DownNo);
     press(*r.m, Button::Screen0);  // System/MIDI reopens its last page: leave it on the first
+    press(*r.m, Button::SelectSound);
+}
+
+// K7: Right steps the edit field forward (left to right, then the next page) and Left steps it back.
+TEST(ks32_firmware_left_right_direction) {
+    PanelRig& r = panelKs32();
+    if (!r.m) return;
+    press(*r.m, Button::SelectSound);
+    press(*r.m, Button::EditSound);
+    press(*r.m, Button::Screen5);  // "Press ENTER to Change SoundMode", the page before SelectVOICE
+    // SelectVOICE's fields: the voice select, then the three voices' ON/OFF on row 1.
+    const uint32_t fields[] = {0x00007000u, 0x000F0000u, 0x01E00000u, 0x3C000000u};
+    for (const uint32_t f : fields) {
+        press(*r.m, Button::Right);
+        CHECK(rowText(r.m->panel(), 0).rfind("SelectVOICE:", 0) == 0);
+        CHECK_EQ(r.m->panel().blink, f);
+    }
+    for (int i = 2; i >= 0; --i) {
+        press(*r.m, Button::Left);
+        CHECK_EQ(r.m->panel().blink, fields[i]);
+    }
     press(*r.m, Button::SelectSound);
 }
 
