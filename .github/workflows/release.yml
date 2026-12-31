@@ -1,5 +1,5 @@
 # Builds a release when a version tag is pushed (git tag v0.9.0 && git push origin v0.9.0): the Windows
-# and macOS zips and the Linux tar.gz, attached to a draft GitHub release for a person to test and publish.
+# and macOS zips and the Linux tar.gz, attached to a GitHub release that is public at once.
 # Started by hand from the Actions tab on a branch, it only builds and keeps the archives as artifacts.
 #
 # The runners have no Ensoniq ROMs, and must not: the archives hold none, and the tests that need them
@@ -123,7 +123,7 @@ jobs:
           path: out
           merge-multiple: true
           skip-decompress: true  # the zips are the release files: keep them whole
-      - name: Draft the release
+      - name: Publish the release
         run: |
-          gh release create "$GITHUB_REF_NAME" out/* --draft --verify-tag \
+          gh release create "$GITHUB_REF_NAME" out/* --verify-tag \
             --title "KS-32 $VERSION" --notes-file "docs/release-notes-$VERSION.md"

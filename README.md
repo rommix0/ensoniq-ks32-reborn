@@ -112,14 +112,15 @@ GitHub Actions builds the Windows, Linux and macOS archives (`.github/workflows/
 
 1. Set the new version in `app/CMakeLists.txt` (two places) and write `docs/release-notes-<version>.md`.
 2. Run the tests on your own machine. GitHub has no ROMs, so the tests that run the firmware are skipped there.
-3. Push the commit, then the tag:
+3. Push the commit, start the workflow by hand from the Actions tab, and try the archives it keeps with the run.
+4. Push the tag:
 
 ```bash
 git tag v<version>
 git push origin v<version>
 ```
 
-The workflow makes a **draft** release with the three archives and the release notes. Try them, then publish it on GitHub. It stops at once if the tag and the version differ or the notes are missing. To try a build without a release, start the workflow by hand from the Actions tab; the archives are kept with the run.
+The workflow builds the three archives again and **publishes** the release with them and the release notes, with no further check by a person. It stops at once if the tag and the version differ or the notes are missing. Started by hand on a branch, it makes no release.
 
 ## How it is built
 

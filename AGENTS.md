@@ -70,7 +70,7 @@ cmake --build build-mac-app -j 8 --target KS32_Standalone KS32_VST3 KS32_AU KS32
 tools/dist-mac.sh [--rom-folder ks-32]   # dist/KS-32-<version>-macos, arm64 and x86_64
 ```
 
-Pushing a `v<version>` tag builds the Windows, Linux and macOS archives on GitHub and drafts a release
+Pushing a `v<version>` tag builds the Windows, Linux and macOS archives on GitHub and publishes a release
 (`.github/workflows/release.yml`; steps in the README, "Publishing a release"). The runners have no
 ROMs: never add them there, as a secret or otherwise.
 
