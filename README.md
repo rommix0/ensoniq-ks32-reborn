@@ -41,6 +41,12 @@ On the first start, open the gear on the left of the panel, then **Choose folder
 
 **Audio Unit** (macOS). Copy `KS-32.component` to `~/Library/Audio/Plug-Ins/Components`, then restart your DAW and add KS-32 to a software instrument track. It works as the VST3 does.
 
+**First start on macOS.** The downloads are not notarized by Apple, so macOS blocks them. Take the block off the unpacked folder in Terminal, before copying the plugins:
+
+```bash
+xattr -dr com.apple.quarantine ~/Downloads/KS-32-<version>-macos
+```
+
 The full guide (settings, memory, the panel, the plugin state, debug hooks) is
 [docs/ks32app.md](docs/ks32app.md).
 
@@ -84,7 +90,7 @@ cmake -S . -B build-mac-app -DCMAKE_BUILD_TYPE=Release -DENS_BUILD_APP=ON
 cmake --build build-mac-app -j 8 --target KS32_Standalone KS32_VST3 KS32_AU KS32_AppTests
 ```
 
-The outputs are in `build-mac-app/app/KS32_artefacts/Release/` (`Standalone/KS-32.app`, `VST3/KS-32.vst3`, `AU/KS-32.component`), built for the Mac's own architecture. There is no release script for macOS. The core builds the same way without `-DENS_BUILD_APP=ON`.
+The outputs are in `build-mac-app/app/KS32_artefacts/Release/` (`Standalone/KS-32.app`, `VST3/KS-32.vst3`, `AU/KS-32.component`), built for the Mac's own architecture (the release script below builds for both). The core builds the same way without `-DENS_BUILD_APP=ON`.
 
 ### A release folder
 
@@ -97,6 +103,23 @@ powershell -ExecutionPolicy Bypass -File tools\dist.ps1 -RomFolder ks-32
 `-RomFolder` copies the six ROM files into the dist's `roms` folder. A dist with ROMs is for your own use: do not publish it. Without `-RomFolder` the dist holds no Ensoniq material.
 
 On Linux, `tools/dist.sh [--rom-folder ks-32]` does the same into `dist/KS-32-<version>-linux`, with libstdc++ and libgcc linked statically.
+
+On macOS, `tools/dist-mac.sh [--rom-folder ks-32]` does the same into `dist/KS-32-<version>-macos`, with the Audio Unit too, for Apple Silicon and Intel and macOS 11 or later.
+
+### Publishing a release
+
+GitHub Actions builds the Windows, Linux and macOS archives (`.github/workflows/release.yml`):
+
+1. Set the new version in `app/CMakeLists.txt` (two places) and write `docs/release-notes-<version>.md`.
+2. Run the tests on your own machine. GitHub has no ROMs, so the tests that run the firmware are skipped there.
+3. Push the commit, then the tag:
+
+```bash
+git tag v<version>
+git push origin v<version>
+```
+
+The workflow makes a **draft** release with the three archives and the release notes. Try them, then publish it on GitHub. It stops at once if the tag and the version differ or the notes are missing. To try a build without a release, start the workflow by hand from the Actions tab; the archives are kept with the run.
 
 ## How it is built
 

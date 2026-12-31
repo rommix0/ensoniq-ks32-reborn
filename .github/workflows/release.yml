@@ -1,0 +1,128 @@
+# Builds a release when a version tag is pushed (git tag v0.9.0 && git push origin v0.9.0): the Windows
+# and macOS zips and the Linux tar.gz, attached to a draft GitHub release for a person to test and publish.
+# Started by hand from the Actions tab on a branch, it only builds and keeps the archives as artifacts.
+#
+# The runners have no Ensoniq ROMs, and must not: the archives hold none, and the tests that need them
+# are skipped. Run those on your own machine before tagging.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        run: |
+          version=$(grep -oP 'VERSION \K\d+\.\d+\.\d+' app/CMakeLists.txt | head -1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            [ "$GITHUB_REF_NAME" = "v$version" ] ||
+              { echo "::error::tag $GITHUB_REF_NAME, but app/CMakeLists.txt has version $version"; exit 1; }
+            [ -f "docs/release-notes-$version.md" ] ||
+              { echo "::error::docs/release-notes-$version.md is missing"; exit 1; }
+          fi
+
+  windows:
+    needs: check
+    runs-on: windows-2022  # Visual Studio 2022, which tools/dist.ps1 names
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the dist
+        run: ./tools/dist.ps1
+      - name: Build the tests
+        run: cmake --build build-dist --config Release --target ens_tests ens_rt_tests KS32_AppTests
+      - name: Test
+        run: ctest --test-dir build-dist -C Release -R "^(ens_tests|ens_rt_tests|app_tests)$" --no-tests=error --output-on-failure
+      - name: Pack
+        run: Compress-Archive "dist/KS-32-$env:VERSION" "dist/KS-32-$env:VERSION.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+  linux:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install JUCE's packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build git pkg-config libasound2-dev \
+            libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev \
+            libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libgl1-mesa-dev xvfb
+      - name: Build the dist
+        run: tools/dist.sh
+      - name: Build the tests
+        run: cmake --build build-dist-linux --target ens_tests ens_rt_tests KS32_AppTests
+      - name: Test  # the editor tests need a display
+        run: xvfb-run -a ctest --test-dir build-dist-linux -R "^(ens_tests|ens_rt_tests|app_tests)$" --no-tests=error --output-on-failure
+      - name: Pack
+        run: tar -czf "dist/KS-32-$VERSION-linux.tar.gz" -C dist "KS-32-$VERSION-linux"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  macos:
+    needs: check
+    runs-on: macos-26  # Apple Silicon; the build is for Intel too, but the tests run only as arm64
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the dist
+        run: tools/dist-mac.sh
+      - name: Build the tests
+        run: cmake --build build-dist-mac --target ens_tests ens_rt_tests KS32_AppTests
+      - name: Test
+        run: ctest --test-dir build-dist-mac -R "^(ens_tests|ens_rt_tests|app_tests)$" --no-tests=error --output-on-failure
+      - name: Pack  # ditto keeps the bundles' permissions and signatures
+        run: ditto -c -k --keepParent "dist/KS-32-$VERSION-macos" "dist/KS-32-$VERSION-macos.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [check, windows, linux, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - name: Draft the release
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* --draft --verify-tag \
+            --title "KS-32 $VERSION" --notes-file "docs/release-notes-$VERSION.md"

@@ -61,13 +61,18 @@ cmake --build build-linux-app --target KS32_Standalone KS32_VST3 KS32_AppTests
 tools/dist.sh [--rom-folder ks-32]   # dist/KS-32-<version>-linux
 ```
 
-On macOS (Xcode and CMake; no dist script):
+On macOS (Xcode and CMake):
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j 8
 cmake -S . -B build-mac-app -DCMAKE_BUILD_TYPE=Release -DENS_BUILD_APP=ON
 cmake --build build-mac-app -j 8 --target KS32_Standalone KS32_VST3 KS32_AU KS32_AppTests
+tools/dist-mac.sh [--rom-folder ks-32]   # dist/KS-32-<version>-macos, arm64 and x86_64
 ```
+
+Pushing a `v<version>` tag builds the Windows, Linux and macOS archives on GitHub and drafts a release
+(`.github/workflows/release.yml`; steps in the README, "Publishing a release"). The runners have no
+ROMs: never add them there, as a secret or otherwise.
 
 ## Testing
 
