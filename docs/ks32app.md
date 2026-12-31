@@ -4,7 +4,7 @@ The KS-32 app runs the user's KS-32 OS ROM (v3.01) on the emulated machine of Pl
 
 It is built in two formats from the same code: a Standalone program (`KS-32.exe`) and a VST3 instrument (`KS-32.vst3`). macOS adds an Audio Unit (`KS-32.component`). Windows x64 (MSVC), Linux x64 (GCC) and macOS (Apple Clang).
 
-The design is `docs/design/2026-10-28-ks32-juce-app-design.md`, the decisions are `A1` to `A26` in `docs/decisions.md` (`# KS-32 app`), and the verification reports are `docs/verification-plan7.md` (the app) and `docs/verification-plan8.md` (the plugin state, the host parameters and the VST3 memory; design `docs/design/2026-11-04-ks32-vst3-release-design.md`).
+The design is `docs/design/2026-10-28-ks32-juce-app-design.md`, the decisions are `A1` to `A28` in `docs/decisions.md` (`# KS-32 app`), and the verification reports are `docs/verification-plan7.md` (the app) and `docs/verification-plan8.md` (the plugin state, the host parameters and the VST3 memory; design `docs/design/2026-11-04-ks32-vst3-release-design.md`).
 
 ## Building
 
@@ -55,7 +55,7 @@ Otherwise, on the first start no folder is chosen. The display reads `No ROM fol
 
 The paths below are Windows'. On Linux, `%APPDATA%\KS-32` is `~/.config/KS-32` and the wrapper's `KS-32.settings` is `~/.config/KS-32.settings`. On macOS they are `~/Library/KS-32` and `~/Library/Application Support/KS-32.settings`.
 
-- **`%APPDATA%\KS-32\settings.xml`**: the ROM folder and the memory file. Each change is saved at once. The Standalone and the VST3 share it.
+- **`%APPDATA%\KS-32\settings.xml`**: the ROM folder, the memory file and whether the keys are shown. Each change is saved at once. The Standalone and the VST3 share it.
 - **`%APPDATA%\KS-32\ks32-memory.bin`** (the default; **Change…** on the settings page picks another file): the battery memory, the whole 64 KB RAM, so the firmware's settings, edited sounds and sequences survive a restart. You do not need to supply it: with no file the machine starts with a blank memory, the Standalone creates the file once it has booted, and the settings page says that it does not exist yet. It is loaded at start (a file of the wrong size is reported on the settings page and ignored, and the machine starts cold). It is saved on close and every 60 s, but only once the machine has booted (A11). Each save writes `<file>.tmp` and then replaces the file, so a crash in the middle of a save keeps the old image. **Change…** refuses a file in the ROM folder (`ks32v301lower.bin` is 64 KB too) and one that cannot be written; a save that fails is reported on the settings page (`Memory not saved: <file>`).
 - **Erase memory…** asks first, then writes 64 KB of zeros to the memory file at once and restarts the machine from it: the firmware rebuilds its memory as it boots (A11, ruling R7). If the file cannot be written, nothing is erased, the machine keeps running and the settings page says so.
 - **`%APPDATA%\KS-32\KS-32.settings`**: the Standalone wrapper's own file (JUCE's), with the audio device, buffer size, MIDI inputs and MIDI output.
@@ -106,6 +106,7 @@ The settings page says, in the VST3, that the instance's memory is in the projec
 - **Keys.** Click near the front of a key for loud and near the back for soft (A10: strike 1 to 127 along the key, which the firmware reads through its own touch curve). Dragging across the keys plays each key entered and releases the one left. Notes arriving on MIDI (from the Q25 or the host's track) light their keys the same way (A19).
 - **Display codes.** Right-click the display for **Show display codes**: a hex overlay of every cell's code.
 - **Size.** The window opens at 1360 x 480 and resizes from 1020 x 360 up, keeping the panel's shape (A13).
+- **Hide the keys** (A28). The keyboard button beside the gear hides the keys and the two wheels and shortens the window at the same width (1360 x 248 by default, 1020 x 186 at the smallest). Click it again to bring them back. The choice is saved, and the Standalone and the plugin share it: a window that is already open keeps its own until it is reopened. MIDI plays as before while the keys are hidden, and the mod wheel stays where it was left.
 
 ## Two firmware behaviours to know
 

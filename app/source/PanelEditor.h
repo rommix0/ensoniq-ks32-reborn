@@ -3,7 +3,7 @@
 // layout table (src/app/panel_layout.h), scaled uniformly to the window (A13). The display and LEDs
 // follow the engine's snapshot (A7, A8); the buttons post press and release, with the chord latch
 // (A9); the sliders and wheels are the host parameters (A17), and the keys play with a strike (A10). The
-// gear opens the settings page.
+// gear opens the settings page, and the button beside it hides the keys and wheels (A28).
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <memory>
@@ -25,6 +25,7 @@ public:
     bool post(const ens::app::Event& e);
     juce::RangedAudioParameter* param(const char* id);  // a host parameter (A17)
     void openSettings();
+    void toggleKeys();  // hides or shows the keys and wheels, and saves the choice (A28)
     const ens::app::Snapshot& snap() const { return snap_; }
     bool blinkOn() const { return blinkOn_; }
     bool hexCodes() const { return hexCodes_; }
@@ -34,6 +35,7 @@ public:
 
 private:
     void timerCallback() override;
+    void showKeys(bool shown, int width);
     juce::String findMidiInput() const;
     bool sameEngine();  // false, after resetting the parts, when the engine was replaced
 
@@ -43,7 +45,7 @@ private:
     juce::TooltipWindow tooltips_{this};
     std::unique_ptr<juce::DocumentWindow> settings_;
     ens::app::Snapshot snap_{};
-    bool blinkOn_ = true, hexCodes_ = false, foreground_ = true;
+    bool blinkOn_ = true, hexCodes_ = false, keysShown_ = true, foreground_ = true;
     juce::String midiInput_;
     int ticks_ = 0;
 

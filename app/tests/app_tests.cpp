@@ -12,6 +12,8 @@
 #include <thread>
 
 #include "../source/AppSettings.h"
+#include "../source/PanelEditor.h"
+#include "app/panel_layout.h"
 #include "../source/MemoryFile.h"
 #include "../source/Processor.h"
 #include "../source/RomFolder.h"
@@ -770,6 +772,43 @@ void audioUnit(const juce::File& dir) {
 }
 #endif
 
+// DECISION A28: the keys hide, the window shortens at the same width, and the next editor opens so.
+void hiddenKeys(const juce::File& dir) {
+    std::printf("hiddenKeys\n");
+    dir.createDirectory();
+    setSettingsDir(dir);
+    {
+        // A settings object opened before the change must not write the old value back.
+        AppSettings older;
+        CHECK(older.keysShown());
+        AppSettings().setKeysShown(false);
+        older.setMemoryFile(dir.getChildFile("other.bin"));
+    }
+    CHECK(!AppSettings().keysShown() && AppSettings().memoryFile() == dir.getChildFile("other.bin"));
+    AppSettings().setKeysShown(true);
+
+    Ks32Processor p;
+    const auto visibleKeys = [](PanelEditor& ed) {
+        int n = 0;
+        for (auto* c : ed.getChildComponent(0)->getChildren()) n += c->getY() >= ens::app::kPanelH && c->isVisible();
+        return n;
+    };
+    {
+        PanelEditor ed(p);
+        CHECK(ed.getWidth() == 1360 && ed.getHeight() == 480 && visibleKeys(ed) == 78);  // 76 keys, 2 wheels
+        ed.setSize(2040, 720);
+        ed.toggleKeys();
+        CHECK(ed.getWidth() == 2040 && ed.getHeight() == 372 && visibleKeys(ed) == 0);
+    }
+    PanelEditor ed(p);
+    CHECK(ed.getWidth() == 1360 && ed.getHeight() == 248 && visibleKeys(ed) == 0);
+    ed.setBoundsConstrained({0, 0, 1020, 186});  // the smallest size keeps the short shape
+    CHECK(ed.getWidth() == 1020 && ed.getHeight() == 186);
+    ed.toggleKeys();
+    CHECK(ed.getWidth() == 1020 && ed.getHeight() == 360 && visibleKeys(ed) == 78);
+    CHECK(AppSettings().keysShown());
+}
+
 }  // namespace
 
 int main() {
@@ -793,6 +832,7 @@ int main() {
     stateThreads(dir.getChildFile("threads"));
     midiOut(dir.getChildFile("midi-out"));
     dcBlocked(dir.getChildFile("dc"));
+    hiddenKeys(dir.getChildFile("hidden-keys"));
     vst3(dir.getChildFile("vst3"));
 #if JUCE_MAC
     audioUnit(dir.getChildFile("au"));

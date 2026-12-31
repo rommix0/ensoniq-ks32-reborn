@@ -14,7 +14,10 @@ public:
     void setRomFolder(const juce::File& dir);
     juce::File memoryFile() const;  // default: ks32-memory.bin in folder()
     void setMemoryFile(const juce::File& file);
+    bool keysShown() const;  // the on-screen keys and wheels (A28); default true
+    void setKeysShown(bool shown);
 
 private:
+    void set(const char* name, const juce::var& value);
     juce::PropertiesFile props_;
 };

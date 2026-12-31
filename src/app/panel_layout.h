@@ -8,6 +8,9 @@
 namespace ens::app {
 
 constexpr int kDesignW = 2040, kDesignH = 720;
+// DECISION A28: the height with the keys and wheels hidden, just above the groove over the keys. In
+// proportion to the width it is whole pixels at 1360 (248) and 1020 (186).
+constexpr int kPanelH = 372;
 
 struct Rect {
     int x, y, w, h;
@@ -20,7 +23,8 @@ enum class Ink : uint8_t { Text, Bright, Dim, Decal };
 
 struct Control {
     ControlKind kind;
-    // Button: ks32::Button code, kRecordId while unknown (A14), or kSettingsId (the gear).
+    // Button: ks32::Button code, kRecordId while unknown (A14), kSettingsId (the gear)
+    // or kKeysToggleId (A28).
     // Led: LED number 0-14. Slider and Wheel: ks32::Analog. Key: note 28-103. Display, Label: -1.
     int id;
     Rect r;  // Label: one line of text, as tall as its font (ascent plus descent)
@@ -30,6 +34,7 @@ struct Control {
 
 constexpr int kRecordId = -1;    // Record has no code (Task 3); drawn dimmed, does nothing
 constexpr int kSettingsId = -4;  // the gear button that opens the settings page
+constexpr int kKeysToggleId = -5;  // the button that hides or shows the keys and wheels (A28)
 
 const std::vector<Control>& panelLayout();  // built once, on first call (message thread)
 
