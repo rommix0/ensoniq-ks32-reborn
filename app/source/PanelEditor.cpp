@@ -1,5 +1,6 @@
 #include "PanelEditor.h"
 
+#include "AppSettings.h"
 #include "LcdFont.h"
 #include "Processor.h"
 #include "SettingsPage.h"
@@ -127,6 +128,17 @@ void drawModelMark(juce::Graphics& g, juce::Rectangle<float> r) {
     g.strokePath(p, juce::PathStrokeType(s * 0.04f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
+// The keys button's icon: three white keys and two blacks.
+void drawKeys(juce::Graphics& g, juce::Rectangle<float> r) {
+    const auto k = r.withSizeKeepingCentre(18.0f, 13.0f);
+    g.setColour(kText);
+    g.drawRect(k, 1.5f);
+    for (float x : {6.0f, 12.0f}) {
+        g.fillRect(k.getX() + x - 0.75f, k.getY(), 1.5f, k.getHeight());
+        g.fillRect(k.getX() + x - 2.0f, k.getY(), 4.0f, 8.0f);
+    }
+}
+
 juce::Font labelFont(float height, bool bold) {
     return juce::Font(juce::FontOptions("Segoe UI", height, bold ? juce::Font::bold : juce::Font::plain));
 }
@@ -156,8 +168,9 @@ protected:
 
 class ButtonPart : public Part {
 public:
-    ButtonPart(PanelEditor& ed, const Control& c) : Part(ed, c), gear_(c.id == ens::app::kSettingsId) {
-        available_ = c.id >= 0 || gear_;
+    ButtonPart(PanelEditor& ed, const Control& c)
+        : Part(ed, c), app_(c.id == ens::app::kSettingsId || c.id == ens::app::kKeysToggleId) {
+        available_ = c.id >= 0 || app_;
         if (!available_) {
             setAlpha(0.4f);
             setTooltip("Not available: code not found");
@@ -169,7 +182,7 @@ public:
     // DECISION A9: a right-click or Shift-click latches the button down until it is clicked again; a
     // plain press is sent on mouse-down and its release on mouse-up, wherever the mouse is.
     void mouseDown(const juce::MouseEvent& e) override {
-        if (!available_ || gear_) return;
+        if (!available_ || app_) return;
         if (latched_) {
             latched_ = false;
             set(false);
@@ -182,8 +195,8 @@ public:
         }
     }
     void mouseUp(const juce::MouseEvent& e) override {
-        if (gear_) {
-            if (getLocalBounds().contains(e.getPosition())) ed_.openSettings();
+        if (app_) {
+            if (getLocalBounds().contains(e.getPosition())) appAction();
         } else if (byMouse_) {
             byMouse_ = false;
             if (!latched_) set(false);
@@ -192,8 +205,8 @@ public:
     // Space presses the focused button while it is held.
     bool keyPressed(const juce::KeyPress& k) override {
         if (k != juce::KeyPress::spaceKey) return false;
-        if (gear_) {
-            ed_.openSettings();
+        if (app_) {
+            appAction();
         } else if (!want_) {
             byKey_ = true;
             set(true);
@@ -235,7 +248,8 @@ public:
     void paint(juce::Graphics& g) override {
         const auto r = getLocalBounds().toFloat();
         drawButton(g, r, down_);
-        if (gear_) drawGear(g, r);
+        if (c_.id == ens::app::kSettingsId) drawGear(g, r);
+        if (c_.id == ens::app::kKeysToggleId) drawKeys(g, r);
         if (hasKeyboardFocus(false)) {
             g.setColour(kFocus);
             g.drawRoundedRectangle(r.reduced(1.5f), 4.0f, 2.0f);
@@ -245,8 +259,8 @@ public:
 private:
     juce::AccessibilityActions actions() override {
         return juce::AccessibilityActions().addAction(juce::AccessibilityActionType::press, [this] {
-            if (gear_) {
-                ed_.openSettings();
+            if (app_) {
+                appAction();
             } else if (available_ && !want_) {
                 set(true);
                 set(false);
@@ -258,7 +272,12 @@ private:
         sync();
     }
 
-    const bool gear_;
+    void appAction() {
+        if (c_.id == ens::app::kSettingsId) ed_.openSettings();
+        else ed_.toggleKeys();
+    }
+
+    const bool app_;  // one of the app's own buttons (the gear, the keys button): nothing for the engine
     // want_: what the mouse and keys ask for; down_: what the engine has been sent.
     bool available_ = true, want_ = false, down_ = false, latched_ = false, byMouse_ = false, byKey_ = false;
 };
@@ -539,6 +558,14 @@ public:
         keyUp();
         for (auto* a : analogs_) a->release();
     }
+    // DECISION A28: hidden, the board ends above the keys and wheels. Nothing may stay held on them.
+    void showKeys(bool shown) {
+        keyUp();
+        for (auto* a : analogs_) a->release();
+        for (auto& p : parts_)
+            if (p->getY() >= ens::app::kPanelH) p->setVisible(shown);
+        setSize(ens::app::kDesignW, shown ? ens::app::kDesignH : ens::app::kPanelH);
+    }
     // The timer: whatever the queue could not take yet (A4).
     void sync() {
         for (auto* b : buttons_) b->sync();
@@ -700,17 +727,32 @@ PanelEditor::PanelEditor(Ks32Processor& p) : AudioProcessorEditor(p), proc_(p), 
     // DECISION A13: 1360 x 480 by default, resizable from 1020 x 360 up, aspect fixed at 2040:720.
     setResizable(true, true);
     setResizeLimits(1020, 360, 4080, 1440);
-    getConstrainer()->setFixedAspectRatio(static_cast<double>(ens::app::kDesignW) / ens::app::kDesignH);
-    setSize(1360, 480);
+    showKeys(AppSettings().keysShown(), 1360);
     startTimerHz(30);
 }
 
 PanelEditor::~PanelEditor() { board(*board_).release(true); }
 
 void PanelEditor::resized() {
-    const float s = std::min(getWidth() / static_cast<float>(ens::app::kDesignW),
-                             getHeight() / static_cast<float>(ens::app::kDesignH));
+    const float s = std::min(getWidth() / static_cast<float>(board_->getWidth()),
+                             getHeight() / static_cast<float>(board_->getHeight()));
     board_->setTransform(juce::AffineTransform::scale(s));
+}
+
+// The window keeps its width and takes the board's shape. The limits change before the size, so a
+// host or the Standalone window that checks the new size allows it.
+void PanelEditor::showKeys(bool shown, int width) {
+    keysShown_ = shown;
+    board(*board_).showKeys(shown);
+    const int h = board_->getHeight();
+    getConstrainer()->setSizeLimits(1020, h / 2, 4080, h * 2);
+    getConstrainer()->setFixedAspectRatio(static_cast<double>(ens::app::kDesignW) / h);
+    setSize(width, juce::roundToInt(static_cast<double>(width) * h / ens::app::kDesignW));
+}
+
+void PanelEditor::toggleKeys() {
+    showKeys(!keysShown_, getWidth());
+    AppSettings().setKeysShown(keysShown_);
 }
 
 juce::RangedAudioParameter* PanelEditor::param(const char* id) { return proc_.params().getParameter(id); }

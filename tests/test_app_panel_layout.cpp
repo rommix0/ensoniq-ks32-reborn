@@ -84,6 +84,17 @@ TEST(panel_layout_fits_and_buttons_do_not_overlap) {
     }
 }
 
+// A28: hiding the keys cuts the board at kPanelH, so only the keys and wheels may be below it.
+TEST(panel_layout_keys_hide_below_the_panel) {
+    CHECK_EQ(count(ControlKind::Button, kKeysToggleId), 1);
+    for (const Control& c : panelLayout()) {
+        if (c.kind == ControlKind::Key || c.kind == ControlKind::Wheel) CHECK(c.r.y >= kPanelH);
+        if (c.kind != ControlKind::Key && c.kind != ControlKind::Wheel && c.kind != ControlKind::Label)
+            CHECK(c.r.y + c.r.h <= kPanelH);
+        if (c.kind == ControlKind::Label) CHECK(c.r.y >= kPanelH || c.r.y + c.r.h <= kPanelH);
+    }
+}
+
 TEST(panel_layout_led_matches_button) {
     // The LED map from Plan 6 (docs/ks32-hardware-interface.md, "Front panel").
     const Button byLed[ens::ks32::kPanelLeds] = {

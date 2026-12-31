@@ -1064,3 +1064,10 @@ Machine-level choices (`src/ks32/machine.{h,cpp}`, Plan 6). Task 2 made them pro
 - Evidence: the same photo as A7 (not kept in the repository). It shows Select Sound lit and Edit Sound unlit; the other LEDs are taken to be the same part. The unlit colour is a choice: a dark olive instead of the photo's grey lens. The shade is approximate (the lit LED is overexposed).
 - Confidence: High for the labels; Medium for the LEDs not in the photo.
 - Status: settled. `// DECISION A27` at the bank labels (`src/app/panel_layout.cpp`) and `kLedOn` (`app/source/PanelEditor.cpp`).
+
+## A28: Hiding the keys
+- Options: (a) the keys always shown; (b) a button that hides the keys and wheels and shortens the window; (c) the keys in a window of their own.
+- Choice: (b), since 2026-12-31, the user's ruling, in every format. The board is cut at 372 design units (`kPanelH`), just above the groove over the keys, and the window keeps its width. The limits become 1020 x 186 to 4080 x 744 with the aspect ratio fixed at 2040:372. Hiding releases a key or wheel the mouse holds. The choice is `showKeys` in the shared `settings.xml`, read when an editor opens; it is not in the project state. Each settings change now rewrites only its own value in the file, so an instance with older values in memory does not put them back.
+- Evidence: every control but the keys and wheels ends above 372, and 372 gives whole pixels at 1360 and 1020 wide. Tests: panel_layout_keys_hide_below_the_panel, app_tests `hiddenKeys`.
+- Confidence: High for the layout and the setting. How each DAW follows the window's new size is a user check.
+- Status: settled. `// DECISION A28` at `kPanelH` (`src/app/panel_layout.h`) and `Board::showKeys` (`app/source/PanelEditor.cpp`).

@@ -40,6 +40,7 @@ std::vector<Control> build() {
         {K::Label, -1, {32, 278, 49, 15}, "ROM v3.01", Ink::Dim},
         {K::Label, -1, {32, 294, 47, 15}, "MIDI: Q25", Ink::Dim},
         {K::Button, kSettingsId, {32, 322, 34, 34}, "Settings"},
+        {K::Button, kKeysToggleId, {74, 322, 34, 34}, "Show / hide keys"},
 
         // Sliders: the rect is the track; the cap is drawn from the value.
         {K::Slider, A(Analog::Volume), {199, 105, 28, 212}, "Volume"},
